@@ -747,6 +747,17 @@ class KeyboardViewModel(application: Application) : AndroidViewModel(application
         if (current.backStack.isEmpty()) closeOverlay() else popOverlay()
     }
 
+    /** 符号页右下「返回」专用：严格返回打开前的上一个页面（从哪进来回哪，不被 returnToTextOnClose 强制跳走）。 */
+    fun returnToPreviousPage() {
+        val current = _page.value as? KeyboardPage.Overlay ?: return
+        if (current.backStack.isNotEmpty()) {
+            popOverlay()
+            return
+        }
+        _page.value = current.behind
+        _syncViewState()
+    }
+
     fun popOverlay() {
         val current = _page.value
         if (current is KeyboardPage.Overlay && current.backStack.isNotEmpty()) {

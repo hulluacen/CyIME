@@ -217,14 +217,14 @@ fun AboutContent(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = "CyIME",
+                            text = "HuIME",
                             fontSize = 28.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Cyletix 维护开发的开源输入法。支持全拼、双拼、九键、十四键与自建合并键，以及五笔、仓颉、注音、日语、英文与拆字；提供本地手写、滑行输入、离线语音识别、拍照识字与实时字幕。核心打字与本地模型完全离线运行，在线语音、文本校正、翻译、剪贴板跨设备同步与更新检查仅在主动开启或触发时联网。基于 Rime 引擎，遵循 GNU GPLv3 开源协议。",
+                            text = "基于开源输入法 CyIME（Cyletix 维护开发）定制的个人开源分支（包名 com.hulluacen.huime），遵循 GNU GPLv3 开源协议。保留 Rime 引擎与离线语音/手写/OCR 等核心能力，并针对九键、26 键中英文、符号/数字返回与编辑面板交互做了深度定制。本版本为非官方修改版，相关问题请前往本分支仓库反馈。",
                             fontSize = 13.sp,
                             lineHeight = 19.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -269,9 +269,9 @@ fun AboutContent(
             SettingsSection(title = "项目与开源") {
                 AboutSettingsRow(
                     icon = Icons.TwoTone.Code,
-                    title = "开源仓库",
-                    subtitle = "github.com/Cyletix/CyIME",
-                    onClick = { uriHandler.openUri("https://github.com/Cyletix/CyIME") },
+                    title = "开源仓库（HuIME 分支）",
+                    subtitle = "github.com/hulluacen/CyIME",
+                    onClick = { uriHandler.openUri("https://github.com/hulluacen/CyIME") },
                     trailing = {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.OpenInNew,
@@ -289,8 +289,8 @@ fun AboutContent(
                 AboutSettingsRow(
                     icon = Icons.TwoTone.BugReport,
                     title = "GitHub Issues",
-                    subtitle = "公开缺陷追踪与功能建议",
-                    onClick = { uriHandler.openUri("https://github.com/Cyletix/CyIME/issues") },
+                    subtitle = "本分支问题反馈与建议",
+                    onClick = { uriHandler.openUri("https://github.com/hulluacen/CyIME/issues") },
                     trailing = {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.OpenInNew,

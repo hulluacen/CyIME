@@ -1,0 +1,422 @@
+package com.kingzcheung.xime.ui.render
+
+import android.app.Application
+import android.graphics.Bitmap
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.kingzcheung.xime.keyboard.GestureAction
+import com.kingzcheung.xime.rime.T9InputController
+import com.kingzcheung.xime.service.CandidateState
+import com.kingzcheung.xime.service.commitEnglishLetter
+import com.kingzcheung.xime.settings.KeysConfigHelper
+import com.kingzcheung.xime.settings.SettingsPreferences
+import com.kingzcheung.xime.ui.keyboard.AppFonts
+import com.kingzcheung.xime.ui.keyboard.EditKeyboardLayout
+import com.kingzcheung.xime.ui.keyboard.KeyboardCallbacks
+import com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences
+import com.kingzcheung.xime.ui.keyboard.KeyboardLayout
+import com.kingzcheung.xime.ui.keyboard.LocalKeyboardInputPreferences
+import com.kingzcheung.xime.ui.keyboard.NumberKeyboardLayout
+import com.kingzcheung.xime.ui.keyboard.SymbolKeyboardLayout
+import com.kingzcheung.xime.ui.keyboard.T9KeyboardLayout
+import com.kingzcheung.xime.ui.keyboard.swipeSwitchNineAndFull
+import com.kingzcheung.xime.ui.theme.KeyboardThemes
+import com.kingzcheung.xime.ui.theme.LocalKeyboardPalette
+import com.kingzcheung.xime.ui.theme.resolveKeyboardPalette
+import com.kingzcheung.xime.viewmodel.KeyboardUiState
+import com.kingzcheung.xime.viewmodel.KeyboardViewModel
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.mockito.kotlin.doReturn
+import org.mockito.kotlin.mock
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w412dp-h800dp-xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class T9BaiduLayoutKeysTest {
+    @get:Rule
+    val rule = createAndroidComposeRule<androidx.activity.ComponentActivity>()
+
+    private fun captureNode(tag: String, path: String) {
+        val bounds = rule.onNodeWithTag(tag, true).fetchSemanticsNode().boundsInRoot
+        val root = rule.activity.window.decorView
+        val full = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+        rule.runOnIdle { root.draw(android.graphics.Canvas(full)) }
+        val bmp = Bitmap.createBitmap(
+            full,
+            bounds.left.toInt().coerceAtLeast(0),
+            bounds.top.toInt().coerceAtLeast(0),
+            bounds.width.toInt().coerceAtMost(full.width),
+            bounds.height.toInt().coerceAtMost(full.height),
+        )
+        val outFile = File(path)
+        outFile.parentFile?.mkdirs()
+        outFile.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test
+    fun verifyT9V2LayoutSizingIconOnlyRightRailAndSwipeSwitch() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        KeysConfigHelper.loadConfig(app)
+        KeyboardThemes.initFromConfig(app)
+        AppFonts.initialize(app)
+
+        val pressedKeys = mutableListOf<String>()
+        val committedTexts = mutableListOf<String>()
+        val gestureEvents = mutableListOf<Pair<GestureAction, String>>()
+        var swipeSwitchedCount = 0
+        val candidateState = mutableStateOf(CandidateState())
+        val controller = mock<T9InputController> {
+            on { leftPanelState } doReturn T9InputController.LeftPanelState.IDLE
+            on { firstOptions } doReturn emptyList()
+        }
+
+        rule.setContent {
+            val palette = resolveKeyboardPalette("lavender_purple", dark = false)
+            CompositionLocalProvider(
+                LocalKeyboardPalette provides palette,
+                LocalKeyboardInputPreferences provides KeyboardInputPreferences(),
+            ) {
+                MaterialTheme {
+                    Box(
+                        Modifier
+                            .requiredSize(392.dp, 240.dp)
+                            .background(palette.background)
+                            .testTag("t9-root")
+                    ) {
+                        T9KeyboardLayout(
+                            onKeyPress = { pressedKeys += it },
+                            callbacks = KeyboardCallbacks(
+                                onKeyPress = { key, _ -> pressedKeys += key },
+                                onCandidateSelect = {},
+                                onCommitText = { committedTexts += it },
+                            ),
+                            uiState = KeyboardUiState(
+                                isDarkTheme = false,
+                                themeId = "lavender_purple",
+                                schemaName = "拼音",
+                                enterKeyText = "发送",
+                            ),
+                            t9Controller = controller,
+                            candidateState = candidateState,
+                            keyBackgroundColor = palette.key,
+                            keyTextColor = palette.text,
+                            specialKeyBackgroundColor = palette.function,
+                            specialKeyTextColor = palette.functionText,
+                            onGestureAction = { action, value -> gestureEvents += action to value },
+                            modifier = Modifier.swipeSwitchNineAndFull(true) { swipeSwitchedCount++ },
+                        )
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+
+        System.getenv("CYIME_T9_V2_SHOT")?.takeIf { it.isNotBlank() }?.let { path ->
+            captureNode("t9-root", path)
+        }
+
+        // 1. Verify 7-key bottom row order
+        val xSymbol = rule.onNodeWithTag("mode-slot-1").getUnclippedBoundsInRoot().left.value
+        val xLang = rule.onNodeWithTag("t9-bottom-language").getUnclippedBoundsInRoot().left.value
+        val x123 = rule.onNodeWithTag("t9-bottom-123").getUnclippedBoundsInRoot().left.value
+        val xSpace = rule.onNodeWithTag("t9-bottom-space").getUnclippedBoundsInRoot().left.value
+        val xComma = rule.onNodeWithTag("t9-bottom-comma").getUnclippedBoundsInRoot().left.value
+        val xPeriod = rule.onNodeWithTag("t9-bottom-period").getUnclippedBoundsInRoot().left.value
+        val xEnter = rule.onNodeWithTag("t9-enter-key").getUnclippedBoundsInRoot().left.value
+        assertTrue(xSymbol < xLang && xLang < x123 && x123 < xSpace && xSpace < xComma && xComma < xPeriod && xPeriod < xEnter)
+
+        // 2. Verify enlarged middle grid & narrower side rails (with restored outer gutter)
+        val leftRailW = rule.onNodeWithTag("t9-left-rail").getUnclippedBoundsInRoot().let { it.right.value - it.left.value }
+        val rightRailW = rule.onNodeWithTag("t9-right-rail").getUnclippedBoundsInRoot().let { it.right.value - it.left.value }
+        assertTrue("Expected narrower side rails (< 16% of 392dp), got left=$leftRailW right=$rightRailW",
+            leftRailW < 62f && rightRailW < 62f)
+
+        // 3. Verify space corner '0' and swipe-up commits '0'
+        rule.onNodeWithTag("space-corner-label", useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag("t9-bottom-space").performTouchInput { swipeUp(startY = bottom - 4f, endY = top - 40f) }
+        rule.waitForIdle()
+        assertTrue("Expected swipe up on space to commit 0, got $committedTexts", "0" in committedTexts)
+
+        // 4. Verify right-column clipboard 4-way key (icon-only still supports all gestures)
+        rule.onNodeWithTag("t9-clipboard-key").performClick()
+        rule.onNodeWithTag("t9-clipboard-key").performTouchInput { swipeUp() }
+        rule.onNodeWithTag("t9-clipboard-key").performTouchInput { swipeDown() }
+        rule.onNodeWithTag("t9-clipboard-key").performTouchInput { swipeLeft() }
+        rule.onNodeWithTag("t9-clipboard-key").performTouchInput { swipeRight() }
+        rule.waitForIdle()
+        assertTrue((GestureAction.SWITCH_ROUTE to "clipboard") in gestureEvents)
+        assertTrue((GestureAction.COPY to "") in gestureEvents)
+        assertTrue((GestureAction.CUT to "") in gestureEvents)
+        assertTrue((GestureAction.SELECT_ALL to "") in gestureEvents)
+        assertTrue((GestureAction.PASTE to "") in gestureEvents)
+
+        // 5. Verify middle-area horizontal swipe triggers 9-key <-> 26-key switch
+        rule.onNodeWithTag("t9-root").performTouchInput {
+            swipeRight(startX = width * 0.30f, endX = width * 0.78f)
+        }
+        rule.onNodeWithTag("t9-root").performTouchInput {
+            swipeLeft(startX = width * 0.75f, endX = width * 0.25f)
+        }
+        rule.waitForIdle()
+        assertEquals("Expected both right and left middle swipes to toggle layout", 2, swipeSwitchedCount)
+    }
+
+    @Test
+    fun verifyEnglish26KeyBottomRowAndContinuousToggleBar() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        KeysConfigHelper.loadConfig(app)
+        KeyboardThemes.initFromConfig(app)
+        AppFonts.initialize(app)
+        SettingsPreferences.setDirectWordCompletionEnabled(app, true)
+
+        val vm = KeyboardViewModel(app)
+        val pressedKeys = mutableListOf<String>()
+        var swipeSwitchedCount = 0
+
+        rule.setContent {
+            val palette = resolveKeyboardPalette("lavender_purple", dark = false)
+            CompositionLocalProvider(
+                LocalKeyboardPalette provides palette,
+                LocalKeyboardInputPreferences provides KeyboardInputPreferences(),
+            ) {
+                MaterialTheme {
+                    Box(
+                        Modifier
+                            .requiredSize(392.dp, 240.dp)
+                            .background(palette.background)
+                            .testTag("en-root")
+                    ) {
+                        KeyboardLayout(
+                            onKeyPress = { pressedKeys += it },
+                            viewModel = vm,
+                            callbacks = KeyboardCallbacks(
+                                onKeyPress = { key, _ -> pressedKeys += key },
+                                onCandidateSelect = {},
+                            ),
+                            uiState = KeyboardUiState(
+                                isDarkTheme = false,
+                                isAsciiMode = true,
+                                themeId = "lavender_purple",
+                                schemaName = "English",
+                                enterKeyText = "发送",
+                            ),
+                            isAsciiMode = true,
+                            modifier = Modifier.swipeSwitchNineAndFull(true) { swipeSwitchedCount++ },
+                        )
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+
+        // Capture English 26-key screenshot with continuous-mode indicator bar visible
+        System.getenv("CYIME_EN_V2_SHOT")?.takeIf { it.isNotBlank() }?.let { path ->
+            captureNode("en-root", path)
+        }
+
+        // Verify 7-key bottom row order in English 26-key
+        val xSymbol = rule.onNodeWithTag("mode-slot-1").getUnclippedBoundsInRoot().left.value
+        val xLang = rule.onNodeWithTag("qwerty-bottom-language").getUnclippedBoundsInRoot().left.value
+        val x123 = rule.onNodeWithTag("qwerty-bottom-123").getUnclippedBoundsInRoot().left.value
+        val xSpace = rule.onNodeWithTag("qwerty-bottom-space").getUnclippedBoundsInRoot().left.value
+        val xComma = rule.onNodeWithTag("qwerty-bottom-comma").getUnclippedBoundsInRoot().left.value
+        val xPeriod = rule.onNodeWithTag("qwerty-bottom-period").getUnclippedBoundsInRoot().left.value
+        val xEnter = rule.onNodeWithTag("qwerty-enter-key").getUnclippedBoundsInRoot().left.value
+        assertTrue(xSymbol < xLang && xLang < x123 && x123 < xSpace && xSpace < xComma && xComma < xPeriod && xPeriod < xEnter)
+
+        // Indicator bar exists when continuous mode is ON
+        rule.onNodeWithTag("english-continuous-indicator", useUnmergedTree = true).assertExists()
+
+        // Short hold (~260ms, no longer requires slow 500ms+ press) toggles continuous mode OFF
+        rule.onNodeWithTag("qwerty-bottom-language").performTouchInput {
+            down(Offset(width / 2f, height / 2f))
+            advanceEventTime(260L)
+            up()
+        }
+        rule.waitForIdle()
+        assertFalse(SettingsPreferences.isDirectWordCompletionEnabled(app))
+        rule.onNodeWithTag("english-continuous-indicator", useUnmergedTree = true).assertDoesNotExist()
+
+        // Quick tap triggers ime_switch immediately
+        pressedKeys.clear()
+        rule.onNodeWithTag("qwerty-bottom-language").performClick()
+        rule.waitForIdle()
+        assertTrue("Quick tap should trigger ime_switch, got $pressedKeys", "ime_switch" in pressedKeys)
+
+        // Single-letter mode (completionOn = false) never chains pendingEnglishText
+        val s1 = commitEnglishLetter(CandidateState(), "a", shifted = false, replaceSupported = { true }, completionOn = false) { true }!!
+        val s2 = commitEnglishLetter(s1, "b", shifted = false, replaceSupported = { true }, completionOn = false) { true }!!
+        assertEquals("", s1.pendingEnglishText)
+        assertEquals("", s2.pendingEnglishText)
+
+        // Continuous mode (completionOn = true) chains pendingEnglishText as a word
+        val w1 = commitEnglishLetter(CandidateState(), "a", shifted = false, replaceSupported = { true }, completionOn = true) { true }!!
+        val w2 = commitEnglishLetter(w1, "b", shifted = false, replaceSupported = { true }, completionOn = true) { true }!!
+        assertEquals("ab", w2.pendingEnglishText)
+
+        // Swipe right in middle area of English 26-key toggles layout
+        rule.onNodeWithTag("en-root").performTouchInput {
+            swipeRight(startX = width * 0.30f, endX = width * 0.78f)
+        }
+        rule.waitForIdle()
+        assertEquals(1, swipeSwitchedCount)
+    }
+
+    @Test
+    fun verifySymbolPageRemovesLeftModeKeysAndReplacesEnterWithReturn() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        KeysConfigHelper.loadConfig(app)
+        KeyboardThemes.initFromConfig(app)
+        AppFonts.initialize(app)
+
+        var backCount = 0
+        rule.setContent {
+            val palette = resolveKeyboardPalette("soft_blue", dark = false)
+            CompositionLocalProvider(
+                LocalKeyboardPalette provides palette,
+                LocalKeyboardInputPreferences provides KeyboardInputPreferences(),
+            ) {
+                MaterialTheme {
+                    Box(
+                        Modifier
+                            .requiredSize(392.dp, 240.dp)
+                            .background(palette.background)
+                            .testTag("symbol-root")
+                    ) {
+                        SymbolKeyboardLayout(
+                            onSelect = {},
+                            onBack = { backCount++ },
+                            onNumber = {},
+                            backgroundColor = palette.background,
+                            textColor = palette.text,
+                            accentColor = palette.accent,
+                            keyBgColor = palette.key,
+                            specialKeyBackgroundColor = palette.function,
+                            specialKeyTextColor = palette.functionText,
+                        )
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+
+        System.getenv("CYIME_SYM_V3_SHOT")?.takeIf { it.isNotBlank() }?.let { path ->
+            captureNode("symbol-root", path)
+        }
+
+        // Left 中文/ABC & 123 and bottom-right enter are removed; Return button exists and calls onBack
+        rule.onNodeWithTag("mode-slot-1").assertDoesNotExist()
+        rule.onNodeWithTag("mode-slot-2").assertDoesNotExist()
+        rule.onNodeWithTag("symbol-enter").assertDoesNotExist()
+        rule.onNodeWithTag("symbol-return").assertExists()
+        rule.onNodeWithTag("symbol-return").performClick()
+        rule.waitForIdle()
+        assertEquals(1, backCount)
+    }
+
+    @Test
+    fun verifyNumberPadReturnKeyAndSimpleEditPanel() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        KeysConfigHelper.loadConfig(app)
+        KeyboardThemes.initFromConfig(app)
+        AppFonts.initialize(app)
+
+        val numberKeys = mutableListOf<String>()
+        val editActions = mutableListOf<String>()
+        val showEdit = mutableStateOf(false)
+
+        rule.setContent {
+            val palette = resolveKeyboardPalette("soft_blue", dark = false)
+            CompositionLocalProvider(
+                LocalKeyboardPalette provides palette,
+                LocalKeyboardInputPreferences provides KeyboardInputPreferences(),
+            ) {
+                MaterialTheme {
+                    Box(
+                        Modifier
+                            .requiredSize(392.dp, 240.dp)
+                            .background(palette.background)
+                            .testTag("v4-root")
+                    ) {
+                        if (!showEdit.value) {
+                            NumberKeyboardLayout(
+                                onKeyPress = { numberKeys += it },
+                                keyBackgroundColor = palette.key,
+                                keyTextColor = palette.text,
+                                specialKeyBackgroundColor = palette.function,
+                                specialKeyTextColor = palette.functionText,
+                                keyboardBackgroundColor = palette.background,
+                            )
+                        } else {
+                            EditKeyboardLayout(
+                                onAction = { editActions += it },
+                                onBack = {},
+                                backgroundColor = palette.background,
+                                textColor = palette.text,
+                                accentColor = palette.accent,
+                                keyBgColor = palette.key,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+
+        System.getenv("CYIME_NUM_V4_SHOT")?.takeIf { it.isNotBlank() }?.let { path ->
+            captureNode("v4-root", path)
+        }
+        rule.onNodeWithTag("number-return-key").assertExists()
+        rule.onNodeWithTag("number-return-key").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("abc"), numberKeys)
+
+        showEdit.value = true
+        rule.waitForIdle()
+        System.getenv("CYIME_EDIT_V4_SHOT")?.takeIf { it.isNotBlank() }?.let { path ->
+            captureNode("v4-root", path)
+        }
+        rule.onNodeWithTag("editor-select-all").performClick()
+        rule.onNodeWithTag("editor-copy").performClick()
+        rule.onNodeWithTag("editor-paste").performClick()
+        rule.onNodeWithTag("editor-clipboard").performClick()
+        rule.onNodeWithTag("editor-home-btn").performClick()
+        rule.onNodeWithTag("editor-end-btn").performClick()
+        rule.waitForIdle()
+        assertTrue("select_all" in editActions)
+        assertTrue("copy" in editActions)
+        assertTrue("paste" in editActions)
+        assertTrue("clipboard" in editActions)
+        assertTrue("line_start" in editActions)
+        assertTrue("line_end" in editActions)
+    }
+}

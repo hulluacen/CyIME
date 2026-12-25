@@ -300,7 +300,7 @@ fun SymbolKeyboardLayout(
           }
         }
 
-        // 和标准 26 键共用底栏权重；分类只占余下空间，不挤压两侧入口。
+        // 极简底栏：去掉左侧多余的「中文/ABC」「123」，分类栏占满左侧，右下角改为「返回」直回上一界面。
         val bottom = QwertyBottomRowWeights.Standard
         Row(
             modifier = Modifier
@@ -309,22 +309,9 @@ fun SymbolKeyboardLayout(
             horizontalArrangement = Arrangement.Start,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            for (slot in com.kingzcheung.xime.keyboard.modeSlotOrder(LocalKeyboardInputPreferences.current.swapModeKeys)) {
-                KeyboardModeKey(
-                    slot = slot, page = KeyboardInputPage.SYMBOLS,
-                    onKeyPress = { action -> if (action == "abc") onBack() else onNumber() },
-                    onKeyPressDown = { action ->
-                        if (onKeyPressDown != null) onKeyPressDown(action) else onHapticFeedback?.invoke()
-                    },
-                    backgroundColor = specialKeyBackgroundColor, textColor = specialKeyTextColor,
-                    modifier = Modifier.weight(bottom.mode),
-                    shadowEnabled = shadowEnabled, shadowElevation = shadowElevation,
-                    shadowShapeRadius = shadowShapeRadius,
-                )
-            }
             BoxWithConstraints(
                 modifier = Modifier
-                    .weight(bottom.total - 2 * bottom.mode - bottom.enter)
+                    .weight(bottom.total - bottom.enter)
                     .fillMaxHeight()
                     .testTag("symbol-category-strip"),
                 contentAlignment = Alignment.CenterStart,
@@ -373,15 +360,16 @@ fun SymbolKeyboardLayout(
                 }
             }
 
-            // 回车在右下角，同 26 键（他 12-04：删除、回车位置和普通键盘不一致，反应不过来）。
-            ActionKeyButton(
-                text = enterKeyText,
-                onClick = { onSelect("enter") },
-                onPress = { if (onKeyPressDown != null) onKeyPressDown("enter") else onHapticFeedback?.invoke() },
-                onRelease = { onKeyRelease?.invoke("enter") },
+            // 右下角「返回」：直接返回打开符号页之前的上一个键盘界面。
+            KeyButton(
+                text = "返回",
+                fontSize = 15.sp,
+                onClick = onBack,
+                onPress = { if (onKeyPressDown != null) onKeyPressDown("mode_change") else onHapticFeedback?.invoke() },
                 backgroundColor = specialKeyBackgroundColor,
                 textColor = specialKeyTextColor,
-                modifier = Modifier.weight(bottom.enter).testTag("symbol-enter"),
+                modifier = Modifier.weight(bottom.enter).testTag("symbol-return")
+                    .semantics { contentDescription = "返回" },
                 shadowEnabled = shadowEnabled,
                 shadowElevation = shadowElevation,
                 shadowShapeRadius = shadowShapeRadius,

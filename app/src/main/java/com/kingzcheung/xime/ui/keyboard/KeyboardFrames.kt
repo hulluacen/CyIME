@@ -5,10 +5,10 @@ package com.kingzcheung.xime.ui.keyboard
  * 键盘本身和「按键符号」编辑页的布局示意都从这里取宽高比例，改了这里两边一起变，编辑页画出的位置和键盘对得上。
  */
 internal object NineGridFrame {
-    /** 左栏、主键区、右栏的宽度比。 */
-    const val SIDE = 0.8f
-    const val MAIN = 3.4f
-    const val ACTION = 0.8f
+    /** 左栏、主键区、右栏的宽度比（保留原生边距呼吸感的同时略收窄两侧栏、放大中间九宫格按键）。 */
+    const val SIDE = 0.72f
+    const val MAIN = 3.56f
+    const val ACTION = 0.72f
     /** 九键、笔画左栏：上面三排高是符号面板，最下一排是 !@# 键。 */
     const val SIDE_PANEL_ROWS = 3f
     /** 九键、笔画最下一排：123 | 空格 | 语言；数字键盘底排的两个模式键也是这么宽。 */

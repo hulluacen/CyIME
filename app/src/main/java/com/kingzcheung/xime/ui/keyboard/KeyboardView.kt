@@ -3395,6 +3395,7 @@ fun KeyboardView(
                             when (action) {
                                 "delete" -> callbacks.onKeyPress("delete", false)
                                 "enter" -> callbacks.onKeyPress("enter", false)
+                                "clipboard" -> viewModel.showOverlay(OverlayRoute.Clipboard(0))
                                 else -> callbacks.onToolbarEditingAction?.invoke(action)
                             }
                         }
@@ -3465,7 +3466,7 @@ fun KeyboardView(
                                 callbacks.onCommitText?.invoke(symbol)
                             }
                         },
-                        onBack = { viewModel.returnToTextKeyboard() },
+                        onBack = { viewModel.returnToPreviousPage() },
                         onNumber = {
                             callbacks.onCommitTypedBeforeModeChange?.invoke()
                             viewModel.enterPanel(PanelType.NUMBER)

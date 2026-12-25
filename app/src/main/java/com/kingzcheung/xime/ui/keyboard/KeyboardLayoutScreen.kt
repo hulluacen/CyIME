@@ -109,6 +109,23 @@ fun KeyboardLayoutScreen(
     // 键内部的长按/按下协程会继续执行并继续上报，导致气泡/按下状态残留。
     // 这里用 key() 让整个活动键盘在 cancel（epoch 变化）时 remount：
     // 所有键的 remember 状态重置、所有进行中手势协程被 Compose 取消，彻底清干净。
+    LayoutSwipeSwitchMemory.observe(uiState)
+    val swipePrefs = LocalKeyboardInputPreferences.current
+    val inputActions = LocalKeyboardInputActions.current
+    val layoutSwipeSwitchEnabled = !uiState.isVoiceMode &&
+        !swipePrefs.glideTyping &&
+        !swipePrefs.chineseGlideTyping &&
+        !swipePrefs.t9GlideTyping &&
+        !swipePrefs.t9FlickLettersActive &&
+        !swipePrefs.keyboardHandwriting &&
+        swipePrefs.cursorGesture != CursorGestureMode.KEYBOARD
+    val toggleNineAndFull: () -> Unit = {
+        val availableIds = inputActions.schemas.map { it.schemaId }
+        val targetSchema = LayoutSwipeSwitchMemory.targetSchemaForSwipe(keyboardState, availableIds)
+        val switcher = callbacks.onSwitchSchemaForLayout ?: callbacks.onSwitchSchema ?: inputActions.onSwitchSchema
+        switcher?.invoke(targetSchema)
+    }
+
     // 「按键抬起震动」：各布局里自己没接 onRelease 的键（九键、笔画、假名、数字、常用符号、Shift、符号键……）松手走这里（用户 11-23）。
     CompositionLocalProvider(LocalKeyReleaseFeedback provides callbacks.onKeyRelease) {
     key(keyboardState) {
@@ -145,7 +162,7 @@ fun KeyboardLayoutScreen(
                         callbacks = callbacks,
                         uiState = uiState,
                         isAsciiMode = false,
-                        modifier = modifier,
+                        modifier = modifier.swipeSwitchNineAndFull(layoutSwipeSwitchEnabled, toggleNineAndFull),
                         candidateState = candidateState,
                     )
                 }
@@ -158,7 +175,7 @@ fun KeyboardLayoutScreen(
                     callbacks = callbacks,
                     uiState = uiState,
                     isAsciiMode = true,
-                    modifier = modifier,
+                    modifier = modifier.swipeSwitchNineAndFull(layoutSwipeSwitchEnabled, toggleNineAndFull),
                 )
             }
 
@@ -291,7 +308,7 @@ fun KeyboardLayoutScreen(
                         keyCornerRadius = kbKey.cornerRadius.dp,
                         keySpacingX = kbKey.spacingFor("t9").first?.dp,
                         keySpacingY = kbKey.spacingFor("t9").second?.dp,
-                        modifier = t9Modifier,
+                        modifier = t9Modifier.swipeSwitchNineAndFull(layoutSwipeSwitchEnabled, toggleNineAndFull),
                         onKeyPressDown = callbacks.onKeyPressDown,
                         isFloatingMode = uiState.isFloatingMode,
                         specialKeyTextColor = specialKeyTextColor,

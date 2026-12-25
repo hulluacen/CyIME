@@ -1,0 +1,94 @@
+# HuIME 个性化操作与布局改造记录（Custom Fork Changelog）
+
+> **开源致谢与分支声明**：本项目 **HuIME**（[`hulluacen/CyIME`](https://github.com/hulluacen/CyIME)）基于开源项目 [Cyletix/CyIME](https://github.com/Cyletix/CyIME)（以及上游 [Xime](https://github.com/kingzcheung/xime)）在 **GNU GPL-3.0** 协议下进行个性化改造。  
+> 为遵循上游规范与商标要求，本分支使用独立标识：
+> - **应用名称**：`HuIME`
+> - **独立包名（`applicationId`）**：`com.hulluacen.huime`（源码内部 `namespace` 保留 `com.kingzcheung.xime`，便于后续跟踪合入上游更新）
+> - **版本号**：从 `0.1.0` 起步（不沿用官方 `1.16.x` 版本号）
+> - **非官方版本声明**：本版本并非 CyIME 官方发布，使用中遇到的问题请在本仓库反馈。
+
+---
+
+## 从原版 CyIME 无损迁移设置（无需重新配置）
+
+由于更改了独立包名，`HuIME`（`com.hulluacen.huime`）与旧版 `CyIME`（`com.cyletix.cyime`）可在同一台手机上**安全共存**，且**完全兼容原版备份文件**：
+
+1. 打开手机上原有的 **CyIME 设置** → **其他设置** → **备份与恢复** → 点击导出本地备份（生成 `CyIME备份-xxxx.zip`）。
+2. 直接安装 `HuIME` 安装包，并在系统设置中启用 **HuIME**。
+3. 打开 **HuIME 设置** → **其他设置** → **备份与恢复** → 选择刚才导出的 ZIP 备份文件一键恢复。
+4. 确认词库、外观主题、工具栏、按键自定义、手势、剪切板记录全部恢复无误后，再按需卸载旧版 CyIME 即可。
+
+---
+
+## 改造功能总览
+
+### 1. 拼音九键（T9）主界面改造
+- **7 键底行布局**：从原版 5 键改为 `!@#` | `中/En` | `123` | `空格(带 0)` | `，` | `。` | `回车`。
+  - 左下角 `!@#` 右侧放置 **`中/En`**（短按切中英、长按弹出语言列表）与 **`123`**（切数字键盘）。
+  - 空格键右侧（原地球仪位置）改为独立的 **`，`** 与 **`。`**（自动随全半角切换；上滑分别为 `、` / `？`，长按弹出常用标点条）。
+  - **`0` 合并到空格键**：空格右上角常驻 `0` 角标，空闲态上滑直接输入 `0`，同时保留原有的点按选词/空格与长按移光标/语音功能。
+- **右侧功能列改造（纯图标极简风）**：
+  - 删除键：隐藏「清空」文字，仅保留退格图标（上滑清空、下滑撤回、横滑连删全保留）。
+  - 重输键：隐藏「重输」文字，仅保留刷新图标（点击清空编码照常）。
+  - 原「0」位改为 **剪贴板 / 复制粘贴四向复合键**（纯剪贴板图标）：
+    - 点按：打开剪贴板面板
+    - 上滑：复制（`COPY`）
+    - 下滑：剪切（`CUT`）
+    - 左滑：全选（`SELECT_ALL`）
+    - 右滑 / 长按：直接粘贴（`PASTE`）
+    - 滑动时弹出原生气泡提示当前动作。
+- **九键比例与边距优化**：
+  - 保持原生优雅外边距（`applyGutter = true`）与 `2dp` 键间距呼吸感，同时将 `NineGridFrame` 宽度比例从 `0.80 : 3.40 : 0.80` 优化为 **`0.72 : 3.56 : 0.72`**，适度放大中间 1–9 主键区并收窄两侧栏。
+
+### 2. 中/英文 26 键主界面改造
+- **统一 7 键底行**：非分体、非注音对齐的常规中英文 26 键统一采用与九键严格对齐的 7 键底行：`!@#` | `中/abc` | `123` | `空格` | `,` | `.` | `回车`。
+- **英文「连打模式 / 单字母独立输入模式」短长按一键切换**：
+  - 英文状态下，左下 **`中/abc`** 键显示上小字「中」、下主字「abc」以及底部的**小横杠指示器**。
+  - **轻点（< 200ms）**：立刻切换回中文。
+  - **稍按一下（200ms 短长按）**：震动反馈并一键切换：
+    - **显示小横杠（连打模式）**：开启英文整词补全（`KEY_DIRECT_COMPLETION = true`），连续打字自动拼词并提供候选补全。
+    - **隐藏小横杠（单字母直出模式）**：关闭英文补全（`KEY_DIRECT_COMPLETION = false`），并在 `EnglishLiteralInput.kt` 中禁用 `pendingEnglishText` 串联累积，每个字母彻底独立逐字上屏、绝不连着。
+
+### 3. 键盘中间区域左右横滑切换 9 键 ↔ 26 键
+- 在中文九键、中文 26 键、英文 26 键的**中间主键区域**（x ∈ 14%–86%，y ∈ 0%–74%）往左或往右横向滑动 ≥ 64dp，即可快速互切 9 键 ↔ 26 键（带轻触震动反馈）。
+- 自动记忆最近使用的九键方案（默认 `t9_pinyin`）与 26 键方案（默认 `rime_ice`）。
+- 区域天然避开左侧符号栏、右侧删除/剪贴板列与底行空格键，且当用户启用滑行输入、九键拂动、键上手写或整键盘滑动移光标时自动礼让不冲突。
+
+### 4. 符号页与数字键盘底栏改造（「返回」键统一）
+- **符号页**：去掉底栏左侧多余的 `中文/ABC` 与 `123` 按钮，分类条（`常用 / 最近 / 中 / 英 / ...`）自动扩展占满左侧空间；右下角原「回车」改为 **`返回`**，通过 `KeyboardViewModel.returnToPreviousPage()` 严格返回打开符号页前的上一界面。
+- **数字键盘**：右列重排为 `删除(纯图标)` / `回车` / `空格`，右下角原「回车」统一改为 **`返回`**（点击直回上一主键盘），底行左侧保留 `!@#` 与 `@`。
+
+### 5. 极简光标编辑面板
+- 去除原编辑面板复杂的 16 键切角排布（撤销/重做/剪切/段首/段尾等冗余键），重构为简洁高效的经典双区布局，并优化四周留白与圆盘缩放比例（适配圆角全面屏不遮挡底部按键）：
+  - **左侧**：大圆形四向方向盘（上下左右 + 中央圆形「选择」开关）+ 下方左右两颗圆形 `|<`（行首）与 `>|`（行尾）按钮；
+  - **右侧**：2×3 大按钮（`全选` / `⌫ 删除`、`复制` / `↵ 回车`、`粘贴` / `剪贴板`），其中「剪贴板」直接跳转剪贴板面板。
+
+### 6. 独立分支标识、弹窗清理与构建优化
+- **独立分支标识（HuIME）**：修改 `applicationId` 为 `com.hulluacen.huime`、应用名为 `HuIME`、版本号为 `0.1.0`，同步更新 `AndroidManifest.xml`、四语 `strings.xml`、`AboutScreen.kt` 及 `README.md`，并保留 `BackupManager.kt` 对原版备份 ZIP 的兼容。
+- **移除「非官方安装包」弹窗**：移除 `InstallIntegrityWarning.kt` 中面向自编译开源修改版的重复弹窗提示。
+- **构建与性能优化**：`app/build.gradle.kts` 支持可选单架构编译参数 `-PcyimeAbis=arm64-v8a`（不传时保留官方 4 ABI 默认行为）；本地无 `keystore.properties` 时，`release` 构建自动回退使用 `debug` 签名，支持打出开启 **R8 全量优化的 Release APK**（彻底消除 Debug 构建下弹出与中英文切换的 Compose 卡顿）。
+
+---
+
+## 修改文件清单
+
+| 文件路径 | 修改说明 |
+| --- | --- |
+| `app/src/main/java/com/kingzcheung/xime/ui/keyboard/T9BaiduLayoutKeys.kt` | **新增**：九键 7 键底行、26 键 7 键底行、英文 `中/abc` 短长按连打切换键、右侧剪贴板四向复合键、中间键区左右滑切 9/26 键手势 |
+| `app/src/main/java/com/kingzcheung/xime/ui/keyboard/KeyboardFrames.kt` | 调整 `NineGridFrame` 宽度比为 `0.72 : 3.56 : 0.72` |
+| `app/src/main/java/com/kingzcheung/xime/ui/keyboard/T9KeyboardLayout.kt` | 接入九键 7 键底行与右侧纯图标删除/重输/剪贴板复合键，保持原生优雅边距与键间距 |
+| `app/src/main/java/com/kingzcheung/xime/ui/keyboard/KeyboardLayout.kt` | 中英文常规 26 键底行接入统一 7 键底行 |
+| `app/src/main/java/com/kingzcheung/xime/ui/keyboard/KeyboardLayoutScreen.kt` | 为 9 键与 26 键（中/英）接入中间键区左右横滑切换手势 |
+| `app/src/main/java/com/kingzcheung/xime/ui/keyboard/SymbolKeyboardLayout.kt` | 符号页底栏去除左侧 `中文/ABC`、`123`，右下角回车改为「返回」 |
+| `app/src/main/java/com/kingzcheung/xime/ui/keyboard/NumberKeyboardLayout.kt` | 数字键盘右列重排为 `删除/回车/空格`，右下角统一改为「返回」 |
+| `app/src/main/java/com/kingzcheung/xime/ui/keyboard/EditKeyboardLayout.kt` | 重构为极简经典编辑盘并优化留白比例防圆角遮挡 |
+| `app/src/main/java/com/kingzcheung/xime/security/InstallIntegrityWarning.kt` | 移除开源自编译版进入设置时的「非官方安装包」弹窗 |
+| `app/src/main/java/com/kingzcheung/xime/ui/keyboard/KeyboardView.kt` | 符号页 `onBack` 改为调用 `viewModel.returnToPreviousPage()`；编辑面板新增 `"clipboard"` 跳转 |
+| `app/src/main/java/com/kingzcheung/xime/viewmodel/KeyboardViewModel.kt` | 新增 `returnToPreviousPage()`，精确返回进入符号页前的上一界面 |
+| `app/src/main/java/com/kingzcheung/xime/service/EnglishLiteralInput.kt` | 关闭英文补全（单字母模式）时不累积 `pendingEnglishText`，实现彻底独立逐字输入 |
+| `app/src/main/java/com/kingzcheung/xime/ui/settings/AboutScreen.kt` | 更新「关于」页展示为 HuIME 独立分支信息与仓库链接 |
+| `app/src/main/AndroidManifest.xml` | 输入法服务标签改为 `HuIME`，`DEV_LEARNING` action 改为 `${applicationId}.DEV_LEARNING` |
+| `app/src/main/res/values*/strings.xml` | 简中/繁中/英文/日文应用名称与设置标题更新为 `HuIME` |
+| `app/build.gradle.kts` | 切换独立包名 `com.hulluacen.huime`、应用名 `HuIME`、版本号 `0.1.0`；新增 `-PcyimeAbis` 单架构开关与 `release` 本地签名回退 |
+| `README.md` / `CUSTOM-CHANGES.md` | 增加 GPL-3.0 独立分支声明、完整改造记录与旧版备份迁移说明 |
+| `app/src/test/java/com/kingzcheung/xime/ui/render/T9BaiduLayoutKeysTest.kt` | **新增**：九键 7 键/四向剪贴板/左右滑切布局、英文 26 键短长按连打切换、符号/数字返回与编辑面板的 Robolectric 自动化测试 |

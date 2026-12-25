@@ -1,3 +1,13 @@
+> **分支说明（HuIME）**  
+> 本仓库 [`hulluacen/CyIME`](https://github.com/hulluacen/CyIME) 是基于开源项目 [Cyletix/CyIME](https://github.com/Cyletix/CyIME)（GNU GPL-3.0）二次定制的独立个人分支，并非 CyIME 官方版本：
+> - **应用名称**：`HuIME`
+> - **独立包名**：`com.hulluacen.huime`（与原版 `com.cyletix.cyime` 可共存）
+> - **独立版本号**：从 `0.1.0` 起步，不沿用官方版本号
+> - **具体改动清单与旧版配置迁移指南**：详见 [CUSTOM-CHANGES.md](CUSTOM-CHANGES.md)
+> - **问题反馈**：本修改版的任何问题请在本仓库提交 Issue，勿提交至上游官方仓库。
+>
+> ---
+
 <h1 align="center">CyIME</h1>
 
 <p align="center">

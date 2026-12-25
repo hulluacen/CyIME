@@ -1272,8 +1272,37 @@ fun KeyboardLayout(
                             shadowShapeRadius = shadowShapeRadius,
                         )
                         }
-                    // 第四行（控制行）
-                    Row(
+                    // 第四行（控制行）：非分体、非注音对齐的常规 26 键统一采用与九键对齐的 7 键底行
+                    // （!@# | 中/abc(英文长按切连打小横) | 123 | 空格 | , | . | 回车）
+                    if (!splitKeyboard && !zhuyinAligned) {
+                        QwertyBaiduBottomRow(
+                            isAsciiMode = isAsciiMode,
+                            uiState = uiState,
+                            callbacks = callbacks,
+                            schemaName = schemaName,
+                            isSttEnabled = isSttEnabled,
+                            isVoiceMode = isVoiceMode,
+                            isVoiceSticky = isVoiceSticky,
+                            enterKeyText = enterKeyText,
+                            shiftMode = shiftMode,
+                            shiftSlideTargets = shiftSlideTargets,
+                            onKeyPress = onKeyPress,
+                            onKeyPressDown = onKeyPressDown,
+                            onKeyRelease = onKeyRelease,
+                            onVoiceModeChange = onVoiceModeChange,
+                            onGestureAction = onGestureAction,
+                            onCommitPunctuation = commitPunctuation,
+                            onSwipeStateChange = { state, bounds -> processSwipeState(state, bounds) },
+                            keyBackgroundColor = keyBackgroundColor,
+                            keyTextColor = keyTextColor,
+                            specialKeyBackgroundColor = specialKeyBackgroundColor,
+                            specialKeyTextColor = specialKeyTextColor,
+                            shadowEnabled = shadowEnabled,
+                            shadowElevation = shadowElevation,
+                            shadowShapeRadius = shadowShapeRadius,
+                            modifier = Modifier.weight(1f),
+                        )
+                    } else Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),

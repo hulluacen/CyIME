@@ -119,25 +119,28 @@ android {
 
     defaultConfig {
         // 安装身份（对外）与源码 namespace（内部）分离：
-        // applicationId 使用 CyIME 自己的包名，namespace 保留 com.kingzcheung.xime，
+        // Fork 独立包名 com.hulluacen.huime，namespace 保留 com.kingzcheung.xime，
         // 以便继续跟踪上游、避免大规模移动源码目录。
-        applicationId = "com.cyletix.cyime"
+        applicationId = "com.hulluacen.huime"
         minSdk = libs.versions.androidMinSdk.get().toInt()
         targetSdk = libs.versions.androidTargetSdk.get().toInt()
         // 按发布批次定号：兼容修复升 PATCH，兼容功能升 MINOR 并归零 PATCH。
         // 不兼容变更升 MAJOR；日常编辑不逐次升号。完整规则见 docs/packaging.md。
         // versionCode 是独立递增的交付序号；同批普通版与内置版共用。
         versionCode = 20261638
-        versionName = "1.16.13"
+        versionName = "0.1.0"
 
 
         // Isolated Compose rendering on a local x86 emulator; ordinary device tests keep the full app.
         testInstrumentationRunner = if (providers.gradleProperty("uiRenderingOnly").orNull == "true")
             "com.kingzcheung.xime.ui.UiRenderingTestRunner" else "androidx.test.runner.AndroidJUnitRunner"
 
-        // NDK 配置
+        // NDK 配置（可通过 -PcyimeAbis=arm64-v8a 加速单架构本地调试编译）
+        val configuredAbis = providers.gradleProperty("cyimeAbis").orNull
+            ?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
+            ?: listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
         ndk {
-            abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+            abiFilters += configuredAbis
         }
 
         // 构建信息
@@ -193,10 +196,11 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            // 只在本地有 keystore.properties 时才使用签名配置
-            // GitHub Actions 使用自己的签名方式
-            if (keystorePropertiesFile.exists()) {
-                signingConfig = signingConfigs.getByName("release")
+            // 本地没有 keystore.properties 时回退 debug 签名，使 Release R8 优化包可直接覆盖安装原 Debug 测试包
+            signingConfig = if (keystorePropertiesFile.exists()) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
             }
         }
         // 离线构建类型：initWith(release)，由 src/offline 的 manifest 叠加层移除 INTERNET 权限。
@@ -316,16 +320,21 @@ android {
     // 分架构打包
     splits {
         abi {
-            isEnable = true
-            reset()
-            include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
-            isUniversalApk = true
+            val configuredAbis = providers.gradleProperty("cyimeAbis").orNull
+                ?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
+                ?: listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+            isEnable = configuredAbis.size > 1
+            if (isEnable) {
+                reset()
+                include(*configuredAbis.toTypedArray())
+                isUniversalApk = true
+            }
         }
     }
 }
 
 android.applicationVariants.all {
-    val appName = "CyIME"
+    val appName = "HuIME"
     outputs.all {
         val abi = filters.find { it.filterType.toString() == "ABI" }?.identifier ?: "universal"
         val buildLabel = if (buildType.name == "debug") "-debug" else ""
