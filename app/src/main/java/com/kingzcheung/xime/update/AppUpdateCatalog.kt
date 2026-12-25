@@ -1,6 +1,5 @@
 package com.kingzcheung.xime.update
 
-import com.kingzcheung.xime.model.DownloadMirrors
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -46,27 +45,17 @@ data class AppReleaseAsset(
  * 再写 app/releases.json（格式和 GitHub 发布列表相同，只有最新一版）。两边的安装包逐字节相同。
  */
 object AppUpdateCatalog {
-    const val RELEASES_API = "https://api.github.com/repos/Cyletix/CyIME/releases?per_page=30"
-    const val RELEASES_PAGE = "https://github.com/Cyletix/CyIME/releases"
-    const val MODELSCOPE_RELEASES = DownloadMirrors.CYIME_MODELSCOPE + "app/releases.json"
-    const val MODELSCOPE_PAGE = "https://www.modelscope.cn/models/Cyletix/cyime-model/files"
+    const val RELEASES_API = "https://api.github.com/repos/hulluacen/CyIME/releases?per_page=30"
+    const val RELEASES_PAGE = "https://github.com/hulluacen/CyIME/releases"
 
-    fun releasesPage(domestic: Boolean): String = if (domestic) MODELSCOPE_PAGE else RELEASES_PAGE
+    fun releasesPage(@Suppress("UNUSED_PARAMETER") domestic: Boolean): String = RELEASES_PAGE
 
-    fun githubAssetUrl(tag: String, name: String) = "https://github.com/Cyletix/CyIME/releases/download/$tag/$name"
+    fun githubAssetUrl(tag: String, name: String) = "https://github.com/hulluacen/CyIME/releases/download/$tag/$name"
 
-    fun modelscopeAssetUrl(tag: String, name: String) = DownloadMirrors.CYIME_MODELSCOPE + "app/$tag/$name"
+    /** 本分支仅从个人 GitHub Releases 获取安装包，不回退上游魔搭镜像。 */
+    fun withMirror(release: AppRelease, @Suppress("UNUSED_PARAMETER") fromModelScope: Boolean): AppRelease = release
 
-    /** 给安装包补上另一边的同名文件作备用线路。 */
-    fun withMirror(release: AppRelease, fromModelScope: Boolean): AppRelease {
-        fun mirrored(asset: AppReleaseAsset?): AppReleaseAsset? = asset?.let {
-            val other = if (fromModelScope) githubAssetUrl(release.tag, it.name) else modelscopeAssetUrl(release.tag, it.name)
-            it.copy(mirrors = (it.mirrors + other).filter { url -> url != it.url }.distinct())
-        }
-        return release.copy(asset = mirrored(release.asset), otherEdition = mirrored(release.otherEdition))
-    }
-
-    /** 安装包名带 -full 的是完整版（内置模型）。 */
+    /** 安装包名带 -full 的是完整版（本分支不再提供「改下完整版」切换）。 */
     fun isFullEdition(asset: AppReleaseAsset): Boolean = apkName.find(asset.name)?.groupValues?.get(1) == "-full"
 
     /**
@@ -84,8 +73,8 @@ object AppUpdateCatalog {
     fun isStoreInstaller(installer: String?): Boolean = installer in STORE_INSTALLERS
 
     private val androidTag = Regex("""^v?(\d+\.\d+\.\d+)$""")
-    // CyIME-1.14.156-arm64-v8a.apk / CyIME-1.14.156-full-arm64-v8a.apk（1.14.72 里的完整版文件名是 1.14.73）。
-    private val apkName = Regex("""^CyIME-\d+(?:\.\d+)*(-full)?-(.+)\.apk$""")
+    // 仅匹配 HuIME 正式安装包（支持 HuIME-0.2.0-arm64-v8a.apk / HuIME-0.2.0-arm64-release.apk / HuIME-0.2.0-universal.apk）。
+    private val apkName = Regex("""^HuIME-\d+(?:\.\d+)*(-full)?-(.+)\.apk$""")
     private val json = Json { ignoreUnknownKeys = true }
 
     fun parseVersion(text: String): List<Int> =
@@ -152,11 +141,19 @@ object AppUpdateCatalog {
                 val sha = asset.text("digest")?.takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")?.lowercase()
                 Triple(match.groupValues[1] == "-full", match.groupValues[2], AppReleaseAsset(name, url, asset.number("size") ?: 0L, sha))
             }
-        fun pick(edition: Boolean): AppReleaseAsset? = (abis + "universal").firstNotNullOfOrNull { abi ->
+        val candidateSuffixes = buildList {
+            for (abi in abis) {
+                add(abi)
+                if (abi == "arm64-v8a") add("arm64-release")
+            }
+            add("universal")
+        }.distinct()
+        fun pick(edition: Boolean): AppReleaseAsset? = candidateSuffixes.firstNotNullOfOrNull { abi ->
             assets.firstOrNull { it.first == edition && it.second == abi }?.third
         }
         val note = release.text("body")?.trim()?.takeIf { it.isNotEmpty() }?.let { ReleaseNote(version, it) }
-        return AppRelease(version, tag, page, pick(full), listOfNotNull(note), pick(!full))
+        // 本分支不提供「改下完整版」入口，otherEdition 固定为 null。
+        return AppRelease(version, tag, page, pick(full), listOfNotNull(note), otherEdition = null)
     }
 
     private fun JsonObject.text(key: String): String? =
@@ -170,5 +167,5 @@ object AppUpdateCatalog {
 
     /** 下载目录里留下的安装包名对应的版本；用来清掉已经装上的旧包。 */
     fun versionOfApk(fileName: String): String? =
-        Regex("""^CyIME-(\d+(?:\.\d+)*)""").find(fileName)?.groupValues?.get(1)
+        Regex("""^HuIME-(\d+(?:\.\d+)*)""").find(fileName)?.groupValues?.get(1)
 }

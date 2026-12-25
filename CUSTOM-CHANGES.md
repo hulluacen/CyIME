@@ -64,7 +64,9 @@
   - **右侧**：2×3 大按钮（`全选` / `⌫ 删除`、`复制` / `↵ 回车`、`粘贴` / `剪贴板`），其中「剪贴板」直接跳转剪贴板面板。
 
 ### 6. 独立分支标识、弹窗清理与构建优化
-- **独立分支标识（HuIME）**：修改 `applicationId` 为 `com.hulluacen.huime`、应用名为 `HuIME`、版本号为 `0.1.0`，同步更新 `AndroidManifest.xml`、四语 `strings.xml`、`AboutScreen.kt` 及 `README.md`，并保留 `BackupManager.kt` 对原版备份 ZIP 的兼容。
+- **独立分支标识（HuIME）与更新源切换**：
+  - 修改 `applicationId` 为 `com.hulluacen.huime`、应用名为 `HuIME`、版本号为 `0.1.0`，同步更新 `AndroidManifest.xml`、四语 `strings.xml`、`AboutScreen.kt`、`FeedbackScreen.kt` 及 `README.md`，并保留 `BackupManager.kt` 对原版备份 ZIP 的兼容。
+  - **应用内更新源完全切至本仓库**：`AppUpdateCatalog.kt` 与 `AppUpdater.kt` 改为仅查询 `https://api.github.com/repos/hulluacen/CyIME/releases`（移除上游 `Cyletix/CyIME` 与魔搭 `Cyletix/cyime-model` 的更新检测与下载链接），且仅匹配 `HuIME-*.apk`；移除设置页中的「改下完整版」入口与「轻量版/完整版」提示，彻底消除误提示原版 `1.16.13` 更新的问题。
 - **移除「非官方安装包」弹窗**：移除 `InstallIntegrityWarning.kt` 中面向自编译开源修改版的重复弹窗提示。
 - **构建与性能优化**：`app/build.gradle.kts` 支持可选单架构编译参数 `-PcyimeAbis=arm64-v8a`（不传时保留官方 4 ABI 默认行为）；本地无 `keystore.properties` 时，`release` 构建自动回退使用 `debug` 签名，支持打出开启 **R8 全量优化的 Release APK**（彻底消除 Debug 构建下弹出与中英文切换的 Compose 卡顿）。
 
@@ -87,6 +89,11 @@
 | `app/src/main/java/com/kingzcheung/xime/viewmodel/KeyboardViewModel.kt` | 新增 `returnToPreviousPage()`，精确返回进入符号页前的上一界面 |
 | `app/src/main/java/com/kingzcheung/xime/service/EnglishLiteralInput.kt` | 关闭英文补全（单字母模式）时不累积 `pendingEnglishText`，实现彻底独立逐字输入 |
 | `app/src/main/java/com/kingzcheung/xime/ui/settings/AboutScreen.kt` | 更新「关于」页展示为 HuIME 独立分支信息与仓库链接 |
+| `app/src/main/java/com/kingzcheung/xime/ui/settings/FeedbackScreen.kt` | 将问题反馈 GitHub Issues 链接切至 `hulluacen/CyIME` |
+| `app/src/main/java/com/kingzcheung/xime/ui/settings/AppUpdateSettings.kt` | 移除「改下完整版」入口与「轻量版/完整版」文案，更新提示标题改为 `HuIME` |
+| `app/src/main/java/com/kingzcheung/xime/update/AppUpdateCatalog.kt` | 将更新检查 API、发布页与下载链接全部切至 `hulluacen/CyIME`，仅匹配 `HuIME-*.apk`，禁用 `otherEdition` |
+| `app/src/main/java/com/kingzcheung/xime/update/AppUpdater.kt` | 仅从本仓库 GitHub Releases 检查更新，移除上游魔搭更新源 |
+| `app/src/main/java/com/kingzcheung/xime/security/InstallIntegrity.kt` | 将默认发布页链接指向 `hulluacen/CyIME/releases` |
 | `app/src/main/AndroidManifest.xml` | 输入法服务标签改为 `HuIME`，`DEV_LEARNING` action 改为 `${applicationId}.DEV_LEARNING` |
 | `app/src/main/res/values*/strings.xml` | 简中/繁中/英文/日文应用名称与设置标题更新为 `HuIME` |
 | `app/build.gradle.kts` | 切换独立包名 `com.hulluacen.huime`、应用名 `HuIME`、版本号 `0.1.0`；新增 `-PcyimeAbis` 单架构开关与 `release` 本地签名回退 |

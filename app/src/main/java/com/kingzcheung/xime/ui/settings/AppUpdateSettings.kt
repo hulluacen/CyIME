@@ -38,15 +38,10 @@ import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.unit.dp
 import com.kingzcheung.xime.BuildConfig
 import com.kingzcheung.xime.update.AppRelease
-import com.kingzcheung.xime.update.AppReleaseAsset
-import com.kingzcheung.xime.update.AppUpdateCatalog
 import com.kingzcheung.xime.update.AppUpdateState
 import com.kingzcheung.xime.update.AppUpdater
 import com.kingzcheung.xime.update.ReleaseNoteMarkdown
 import com.kingzcheung.xime.update.ReleaseNotes
-
-/** 按要下的安装包说是哪种版本：用户可能改下了和现在装的不一样的那种。 */
-private fun editionName(asset: AppReleaseAsset): String = if (AppUpdateCatalog.isFullEdition(asset)) "完整版" else "轻量版"
 
 /** 设置首页要提示的新版本：查到了、正在下或已下好但还没装。 */
 internal fun pendingUpdate(state: AppUpdateState): AppRelease? = when (state) {
@@ -66,13 +61,13 @@ private fun updateSubtitle(state: AppUpdateState): String {
             else -> "已是最新版本。当前版本 $current，最新正式版 ${state.latest}"
         }
         is AppUpdateState.Available -> state.release.asset?.let { asset ->
-            "${state.release.version} ${editionName(asset)} ${formatModelMegabytes(asset.sizeBytes)}，点击查看更新内容"
+            "${state.release.version} (${formatModelMegabytes(asset.sizeBytes)})，点击查看更新内容"
         } ?: "${state.release.version} 暂无适用于此设备的安装包，点击查看发布页"
         is AppUpdateState.Downloading -> {
             val total = if (state.total > 0) " / ${formatModelMegabytes(state.total)}" else ""
-            "正在下载 ${state.release.version}${state.release.asset?.let { " " + editionName(it) }.orEmpty()}：${formatModelMegabytes(state.downloaded)}$total，点击暂停"
+            "正在下载 ${state.release.version}：${formatModelMegabytes(state.downloaded)}$total，点击暂停"
         }
-        is AppUpdateState.ReadyToInstall -> "${state.release.version}${state.release.asset?.let { " " + editionName(it) }.orEmpty()} 已下载，点击安装"
+        is AppUpdateState.ReadyToInstall -> "${state.release.version} 已下载，点击安装"
         is AppUpdateState.Failed -> "${state.message}，点击重试"
     }
 }
@@ -124,30 +119,13 @@ internal fun AppUpdateSection() {
                     is AppUpdateState.Available -> { prompt.notesFor = current.release }
                     is AppUpdateState.Downloading -> AppUpdater.cancelDownload()
                     is AppUpdateState.ReadyToInstall -> if (!AppUpdater.install(context, current.file)) {
-                        com.kingzcheung.xime.ui.i18n.UiToast.makeText(context, "请允许 CyIME 安装应用，然后重新点击「检查更新」", Toast.LENGTH_LONG).show()
+                        com.kingzcheung.xime.ui.i18n.UiToast.makeText(context, "请允许 HuIME 安装应用，然后重新点击「检查更新」", Toast.LENGTH_LONG).show()
                     }
                     is AppUpdateState.Failed -> current.release?.let { prompt.startDownload(context, uriHandler, it) } ?: AppUpdater.check(context)
                     else -> AppUpdater.check(context)
                 }
             },
         )
-        // 有新版时也可以改下另一种版本（完整版换轻量版省空间，或反过来）。两种包包名、签名相同，覆盖安装不丢数据。
-        (state as? AppUpdateState.Available)?.release?.takeIf { it.asset != null && it.otherEdition != null }?.let { release ->
-            val other = release.otherEdition!!
-            val toFull = AppUpdateCatalog.isFullEdition(other)
-            HorizontalDivider(
-                modifier = Modifier.padding(start = 56.dp),
-                thickness = 0.5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-            )
-            SettingsItem(
-                icon = Icons.TwoTone.SystemUpdate,
-                title = "改下${editionName(other)}",
-                subtitle = "${release.version} ${editionName(other)} ${formatModelMegabytes(other.sizeBytes)}，" +
-                    (if (toFull) "内置模型，可离线使用" else "不含模型，可按需下载") + "，点击下载",
-                onClick = { prompt.startDownload(context, uriHandler, release.switchEdition()) },
-            )
-        }
         HorizontalDivider(
             modifier = Modifier.padding(start = 56.dp),
             thickness = 0.5.dp,
@@ -209,7 +187,7 @@ internal fun AppUpdatePromptDialogs(prompt: AppUpdatePrompt) {
         AlertDialog(
             onDismissRequest = { prompt.meteredFor = null },
             title = { Text("用移动数据下载？") },
-            text = { Text("当前使用移动数据。${release.version} ${release.asset?.let(::editionName).orEmpty()} 安装包大小约为 ${formatModelMegabytes(release.asset?.sizeBytes ?: 0L)}。") },
+            text = { Text("当前使用移动数据。${release.version} 安装包大小约为 ${formatModelMegabytes(release.asset?.sizeBytes ?: 0L)}。") },
             confirmButton = {
                 TextButton(onClick = {
                     prompt.meteredFor = null
@@ -234,7 +212,7 @@ private fun AppUpdateNotesDialog(release: AppRelease, onUpdate: () -> Unit, onLa
     val notes = release.notes
     AlertDialog(
         onDismissRequest = onLater,
-        title = { Text("CyIME ${release.version} 可以更新") },
+        title = { Text("HuIME ${release.version} 可以更新") },
         text = {
             Column(
                 modifier = Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
@@ -289,7 +267,7 @@ internal fun AppUpdateHomeNotice(state: AppUpdateState, release: AppRelease, onS
     SettingsSection(title = "版本更新") {
         SettingsItem(
             icon = Icons.TwoTone.SystemUpdate,
-            title = "CyIME ${release.version} 可以更新",
+            title = "HuIME ${release.version} 可以更新",
             subtitle = subtitle,
             status = "新版本",
             statusTone = SettingsStatusTone.OK,
@@ -307,7 +285,7 @@ internal fun ReleaseNotesHomeNotice(onOpen: () -> Unit, onDismiss: () -> Unit) {
             Box(Modifier.weight(1f)) {
                 SettingsItem(
                     icon = Icons.TwoTone.NewReleases,
-                    title = "已更新到 CyIME ${BuildConfig.VERSION_NAME}",
+                    title = "已更新到 HuIME ${BuildConfig.VERSION_NAME}",
                     subtitle = "查看本次更新内容",
                     onClick = onOpen,
                     searchKey = "已更新提示",

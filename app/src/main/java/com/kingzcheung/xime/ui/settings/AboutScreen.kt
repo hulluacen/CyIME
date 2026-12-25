@@ -307,7 +307,7 @@ fun AboutContent(
                 )
                 AboutSettingsRow(
                     icon = Icons.TwoTone.PersonOutline,
-                    title = "开发者主页",
+                    title = "上游原作者主页",
                     subtitle = "Cyletix · github.com/Cyletix",
                     onClick = { uriHandler.openUri("https://github.com/Cyletix") },
                     trailing = {
@@ -372,7 +372,7 @@ fun AboutContent(
                     icon = Icons.TwoTone.Description,
                     title = "使用文档",
                     subtitle = "查看在线功能说明与常见问题",
-                    onClick = { uriHandler.openUri("https://github.com/Cyletix/CyIME/blob/main/docs/usage.md") },
+                    onClick = { uriHandler.openUri("https://github.com/hulluacen/CyIME/blob/main/docs/usage.md") },
                     trailing = {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.OpenInNew,
