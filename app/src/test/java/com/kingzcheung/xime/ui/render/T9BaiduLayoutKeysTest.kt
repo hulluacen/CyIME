@@ -202,9 +202,10 @@ class T9BaiduLayoutKeysTest {
         rule.waitForIdle()
         assertEquals("Long-press followed by horizontal slide must not trigger layout switch", 2, swipeSwitchedCount)
 
-        // 7. Verify curated third-party themes are registered and distinct from official themes
+        // 7. Verify curated third-party themes are registered AND exposed in ThemeUiState (not filtered by OFFERED_THEMES)
         val thirdParty = KeyboardThemes.themes.filter { it.isThirdParty }
         assertEquals(12, thirdParty.size)
+        assertEquals(12, com.kingzcheung.xime.viewmodel.ThemeUiState().colorThemes.count { it.isThirdParty })
         assertEquals("微信主题", KeyboardThemes.getThemeById("tp_wechat").name)
         assertEquals("Gboard 极简", KeyboardThemes.getThemeById("tp_gboard").name)
     }
