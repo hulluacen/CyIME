@@ -407,6 +407,8 @@ class T9BaiduLayoutKeysTest {
         }
         rule.onNodeWithTag("editor-select-all").performClick()
         rule.onNodeWithTag("editor-copy").performClick()
+        rule.onNodeWithTag("editor-cut").performClick()
+        rule.onNodeWithTag("editor-enter").assertDoesNotExist()
         rule.onNodeWithTag("editor-paste").performClick()
         rule.onNodeWithTag("editor-clipboard").performClick()
         rule.onNodeWithTag("editor-home-btn").performClick()
@@ -414,6 +416,7 @@ class T9BaiduLayoutKeysTest {
         rule.waitForIdle()
         assertTrue("select_all" in editActions)
         assertTrue("copy" in editActions)
+        assertTrue("cut" in editActions)
         assertTrue("paste" in editActions)
         assertTrue("clipboard" in editActions)
         assertTrue("line_start" in editActions)

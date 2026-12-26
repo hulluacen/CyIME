@@ -250,17 +250,15 @@ fun EditKeyboardLayout(
                             fontSize = 15.sp,
                             modifier = Modifier.weight(1f).fillMaxHeight().testTag("editor-copy"),
                         )
-                        SimpleEditorIconButton(
-                            icon = actionKeyIcon(enterKeyText),
-                            contentDescription = enterKeyText,
-                            onAction = { onAction("enter") },
-                            repeatable = true,
+                        SimpleEditorTextButton(
+                            text = "剪切",
+                            onAction = { onAction("cut") },
                             background = btnBg,
                             foreground = textColor,
                             shape = btnShape,
                             borderColor = borderTint,
-                            iconSize = 20.dp,
-                            modifier = Modifier.weight(1f).fillMaxHeight().testTag("editor-enter"),
+                            fontSize = 15.sp,
+                            modifier = Modifier.weight(1f).fillMaxHeight().testTag("editor-cut"),
                         )
                     }
                     Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

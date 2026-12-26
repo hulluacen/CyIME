@@ -274,6 +274,13 @@ fun KeyboardLayout(
     val keyLabelPrefs = LocalKeyboardInputPreferences.current.let {
         it.copy(uppercaseKeyLabels = letterLabelsUppercase(it, isAsciiMode, uiState.inputProfile))
     }
+    // 标准非分体 26 键（10/9/7 字母行）：采用百度式全宽排布
+    // - 启用加宽按键（两侧留白 3dp、横向键缝 3dp，保留边缘呼吸感同时放大键帽）
+    // - 第二行 A–L 无缩进均分整行宽度，左右边缘与 Q/P 严格对齐
+    // - 第三行按 Shift(1.00) : Z–M(7.42) : 退格(1.58) 分配，与 A–L 错位衔接自然且增大 Z–M 键宽
+    val baiduFullWidth26 = !splitKeyboard && !fourteenKey && !zhuyin && !honeycomb &&
+        letterLayout == null &&
+        keyRows.size == 3 && keyRows[0].size == 10 && keyRows[1].size == 9 && keyRows[2].size == 7
     // 分体两半贴住左右边：不套用居中的键宽上限。
     CompositionLocalProvider(LocalKeyboardExplicitWidth provides (LocalKeyboardExplicitWidth.current || splitKeyboard),
         LocalDoublePinyinKeyHints provides dpKeyHints, LocalKeyboardInputPreferences provides keyLabelPrefs) {
@@ -289,7 +296,7 @@ fun KeyboardLayout(
         applyGutter = true,
         growthSpacing = KeysConfigHelper.getKeyboardKeyConfig().spacingFor("qwerty"),
         // 分体两半贴边、中缝按 8dp 外边距算（SplitKeyboardGeometry.gutterDp），加宽按键不改分体。
-        widenKeys = LocalKeyboardInputPreferences.current.wideKeys && !splitKeyboard,
+        widenKeys = (LocalKeyboardInputPreferences.current.wideKeys || baiduFullWidth26) && !splitKeyboard,
     ) { bodyModifier ->
     val splitCellDp = LocalKeyboardKeyVisualMetrics.current.cellWidthDp
     val middleRowHasTenUnits = keyRows.getOrNull(1)?.sumOf { it.length } == 10
@@ -312,16 +319,16 @@ fun KeyboardLayout(
         (cells * firstRowCellDp(splitCellDp, letterKeyboardColumns(keyRows, fourteenKey),
             keyRows.firstOrNull().orEmpty(), weighted = fourteenKey || letterLayout != null)).dp
     }
-    val standardRowInset = overrideRowInset ?: letterRowGeometry?.middleRowInsetDp?.dp
-    val standardRowEndInset = overrideRowInset ?: letterRowGeometry?.middleRowEndInsetDp?.dp
+    val standardRowInset = overrideRowInset ?: if (baiduFullWidth26) 0.dp else letterRowGeometry?.middleRowInsetDp?.dp
+    val standardRowEndInset = overrideRowInset ?: if (baiduFullWidth26) 0.dp else letterRowGeometry?.middleRowEndInsetDp?.dp
     // 隐藏 Shift 优先。只覆盖当前布局手动调整的一侧，恢复默认即跟随方案和屏宽。
     val shiftKeyShown = geometryOverride?.shiftKeyEnabled != false
-    val frameSideKeyWeight = letterRowGeometry?.outerKeyWeight ?: 1.4f
+    val frameSideKeyWeight = if (baiduFullWidth26) 1.00f else letterRowGeometry?.outerKeyWeight ?: 1.4f
     val shiftOverride = letterLayout?.sideWidth(CustomKeyboardLayout.SHIFT) ?: geometryOverride?.shiftKeyWeight
     val deleteOverride = letterLayout?.sideWidth(CustomKeyboardLayout.DELETE) ?: geometryOverride?.deleteKeyWeight
     val letterSideKeyWeight = if (!shiftKeyShown) 0f else shiftOverride ?: frameSideKeyWeight
-    val letterDeleteKeyWeight = deleteOverride ?: letterRowGeometry?.deleteKeyWeight ?: 1.4f
-    val letterBottomWeight = letterRowGeometry?.bottomLetterWeight ?: 7f
+    val letterDeleteKeyWeight = deleteOverride ?: if (baiduFullWidth26) 1.58f else letterRowGeometry?.deleteKeyWeight ?: 1.4f
+    val letterBottomWeight = if (baiduFullWidth26 && shiftOverride == null && deleteOverride == null) 7.42f else letterRowGeometry?.bottomLetterWeight ?: 7f
     val splitWeighted = letterLayout != null || fourteenKey
     val baseRow1 = keyRows.getOrElse(1) { listOf("a", "s", "d", "f", "g", "h", "j", "k", "l") }
     val splitRow1InsetDp = standardRowInset
@@ -757,7 +764,7 @@ fun KeyboardLayout(
                         iconColor = specialKeyTextColor,
                         modifier = keyModifier
                             .fillMaxHeight().testTag("qwerty-delete-key").semantics { contentDescription = "删除" },
-                        swipeText = "清空",
+                        swipeText = null,
                         onSwipe = { onKeyPress("clear_composition") },
                         onLongClick = { if (!shiftSlideTargets.ctrlBackspace()) onKeyPress("delete") },
                         onPress = { onKeyPressDown?.invoke("delete") },
