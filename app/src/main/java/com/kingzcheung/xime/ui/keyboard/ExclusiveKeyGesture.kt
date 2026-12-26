@@ -210,6 +210,7 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
         val longPressJob = if (longPressDelay != null) gestureScope.launch {
             delay(longPressDelay)
             longPressed = true
+            if (items.isNotEmpty()) ActiveLongPressPopupGuard.active = true
             actions.onLongPressFeedback()
             if (items.isNotEmpty()) {
                 val textMenu = actions.longPressTextMenu?.takeIf { items.size > 1 && actions.longPressDrawableIds.isEmpty() }
@@ -430,6 +431,7 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
                 }
             }
         } finally {
+            if (longPressed) ActiveLongPressPopupGuard.active = false
             KeyPressOrder.end(press)
             longPressJob?.cancel()
             if (slid) actions.slideCancel()
@@ -491,6 +493,12 @@ internal fun glideDriftIsTap(down: Offset, up: Offset, keyWidth: Float, keyHeigh
     val belowLetterClaim = letterGlide && keyWidth > 0f && keyHeight > 0f &&
         kotlin.math.hypot(drift.x / keyWidth, drift.y / keyHeight) < claimSpanKeys
     return inside || belowLetterClaim || drift.getDistance() < minOf(keyWidth, keyHeight) * DigitStroke.CLAIM_KEY_FRACTION
+}
+
+/** 长按浮窗激活标记：防止在九键/26 键长按字母或标点浮窗上左右滑动选字时误触发整盘横滑切换 9/26 键。 */
+internal object ActiveLongPressPopupGuard {
+    @Volatile
+    var active: Boolean = false
 }
 
 /** 这个键上新按下的一根手指；已经结算过、还按着的手指不算。 */

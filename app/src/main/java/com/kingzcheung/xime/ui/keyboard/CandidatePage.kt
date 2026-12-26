@@ -951,10 +951,30 @@ private fun CandidateRailSymbolKey(
                     FittedRailText(text, pillColor, 13.sp, FontWeight.Medium, approximate,
                         if (isPinyin) railWidth - 12.dp else null, fitTo = fitTo)
                 }
+            } else if (!isPinyin) {
+                val shown = punctuationKeyLabel(text)
+                val fittedSize = keyLabelSizeSp(
+                    shown,
+                    KeyboardKeyMetrics.LabelSize.value,
+                    maxWidth.value,
+                    maxHeight.value - 4f,
+                    androidx.compose.ui.platform.LocalDensity.current.fontScale,
+                    LocalKeyboardInputPreferences.current.keyTextScale,
+                )
+                Text(
+                    text = shown,
+                    color = textColor,
+                    fontSize = fittedSize.sp,
+                    lineHeight = (fittedSize * 1.2f).sp,
+                    fontWeight = FontWeight.Normal,
+                    maxLines = 1,
+                    modifier = Modifier.padding(vertical = 2.dp),
+                    fontFamily = AppFonts.keyFontFamily,
+                )
             } else {
                 FittedRailText(text, if (approximate) approximateRailColor(textColor) else textColor,
-                    if (isPinyin) 13.sp else 16.sp, FontWeight.Normal, approximate,
-                    if (isPinyin) railWidth - 12.dp else null, meaning, fitTo = fitTo)
+                    13.sp, FontWeight.Normal, approximate,
+                    railWidth - 12.dp, meaning, fitTo = fitTo)
             }
         }
     }

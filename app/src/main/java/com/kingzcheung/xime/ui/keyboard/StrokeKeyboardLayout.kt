@@ -382,7 +382,7 @@ private fun StrokeKeyboardContent(
     schemaName: String = "",
 ) {
     val strokeFontSize = if (compactMode) 13.sp else 16.sp
-    val symbolFontSize = if (compactMode) 11.sp else 13.sp
+    val symbolFontSize = if (compactMode) 16.sp else KeyboardKeyMetrics.LabelSize
     val specialCtxTextColor = if (compactMode) specialKeyTextColor
         else (if (keyTextColor == Color(0xFFE8EAED)) Color.White
               else Color(0xFF1A73E8))
@@ -760,16 +760,25 @@ private fun StrokeSymbolItem(
             },
         contentAlignment = Alignment.Center
     ) {
-        val fittedSize = keyLabelSizeSp(text, fontSize.value, maxWidth.value, maxHeight.value, LocalDensity.current.fontScale)
+        val shown = if (preserveWidth) text else punctuationKeyLabel(text)
+        val fittedSize = keyLabelSizeSp(
+            shown,
+            fontSize.value,
+            maxWidth.value,
+            maxHeight.value - 4f,
+            LocalDensity.current.fontScale,
+            LocalKeyboardInputPreferences.current.keyTextScale,
+        )
         Text(
-            text = if (preserveWidth) text else punctuationKeyLabel(text),
+            text = shown,
             color = textColor,
             fontSize = fittedSize.sp,
             lineHeight = (fittedSize * 1.2f).sp,
             fontWeight = FontWeight.Normal,
             textAlign = TextAlign.Center,
             maxLines = 1,
-            fontFamily = AppFonts.candidateFontFamily
+            modifier = Modifier.padding(vertical = 2.dp),
+            fontFamily = AppFonts.keyFontFamily
         )
     }
 }

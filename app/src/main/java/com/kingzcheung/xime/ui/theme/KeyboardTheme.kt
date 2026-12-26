@@ -103,6 +103,8 @@ data class KeyboardColorScheme(
     val enterKeyDark: Color? = null,
     val specialKeyTextColorLight: Color? = null,
     val specialKeyTextColorDark: Color? = null,
+    /** 是否属于「第三方主题」分区（开源社区精选配色，仅改配色不动布局）。 */
+    val isThirdParty: Boolean = false,
 )
 
 object KeyboardThemes {
@@ -115,7 +117,7 @@ object KeyboardThemes {
         PureBlackTheme.create(),
         SoftLavenderTheme.create(),
         SoftBlueTheme.create()
-    ) + TonalThemes.create()
+    ) + TonalThemes.create() + ThirdPartyThemes.create()
 
     /**
      * 预计算后的主题缓存（避免每次访问都重新计算颜色）。

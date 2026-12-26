@@ -687,12 +687,13 @@ private fun T9KeyboardContent(
                             textColor = keyTextColor,
                             backgroundColor = keyBackgroundColor,
                             accentColor = accentColor,
-                            // 读音和候选字一样大，每个各自缩到放得下；符号列表小一号。
-                            fontSize = (if (option != null) metrics.pinyinFontSizeSp else candidateFontSize).sp,
+                            // 读音按候选字自适应缩放；空闲符号栏与数字键盘左栏保持一致的字号、字体与深浅。
+                            fontSize = (if (option != null) metrics.pinyinFontSizeSp else KeyboardKeyMetrics.LabelSize.value).sp,
                             isSelected = isSelected,
                             approximate = option?.near == true,
                             fitWidth = option != null,
                             fitTo = if (showCandidates) displayItems else emptyList(),
+                            isSymbolRail = !showCandidates,
                             modifier = Modifier.fillMaxWidth().height(metrics.rowHeightDp.dp)
                                 .testTag("t9-pinyin-option:$index")
                                 .semantics { if (option != null) selected = isSelected }
@@ -1233,6 +1234,8 @@ internal fun T9CandidateItem(
     fitWidth: Boolean = false,
     /** 同一栏的全部读音，整栏按最宽的一个用同一个字号（见 [FittedRailText]）。 */
     fitTo: List<String> = emptyList(),
+    /** 空闲符号栏：样式统一对齐数字键盘左栏（NumberSymbolKey：按键字体 + 主字号 + 随按键缩放）。 */
+    isSymbolRail: Boolean = false,
 ) {
     var keyDown by remember { mutableStateOf(false) }
     val isPressed = LocalKeyboardInputPreferences.current.keyHighlightEnabled && keyDown
@@ -1259,6 +1262,28 @@ internal fun T9CandidateItem(
         contentAlignment = Alignment.Center
     ) {
         val shown = if (preserveWidth) text else punctuationKeyLabel(text)
+        if (isSymbolRail && !isSelected) {
+            val density = LocalDensity.current
+            val fittedSize = keyLabelSizeSp(
+                shown,
+                fontSize.value,
+                maxWidth.value,
+                maxHeight.value - 4f,
+                density.fontScale,
+                LocalKeyboardInputPreferences.current.keyTextScale,
+            )
+            Text(
+                text = shown,
+                color = textColor,
+                fontSize = fittedSize.sp,
+                lineHeight = (fittedSize * 1.2f).sp,
+                fontWeight = FontWeight.Normal,
+                maxLines = 1,
+                modifier = Modifier.padding(vertical = 2.dp),
+                fontFamily = AppFonts.keyFontFamily,
+            )
+            return@BoxWithConstraints
+        }
         // 选中、没选中按同一个宽度缩（选中的高亮框左右各占 3dp），点一下读音不再变小一号。
         val available = maxWidth - 12.dp
         val modifierWithMeaning = if (approximate) Modifier.semantics { contentDescription = "相近读音 $text" } else Modifier

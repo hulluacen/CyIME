@@ -91,6 +91,8 @@ private fun ThemeSettingsPage(
     val schemeId = if (imageOn) com.kingzcheung.xime.ui.theme.CustomImageTheme.baseFor(context, uiState.colorTheme)
         else com.kingzcheung.xime.ui.theme.KeyboardThemes.getThemeById(uiState.colorTheme).id
     val schemes = uiState.colorThemes.filter { it.id != com.kingzcheung.xime.ui.theme.CustomImageTheme.ID }
+    val officialSchemes = schemes.filter { !it.isThirdParty }
+    val thirdPartySchemes = schemes.filter { it.isThirdParty }
     fun applyScheme(theme: KeyboardColorScheme) {
         if (imageOn && com.kingzcheung.xime.ui.theme.CustomImageTheme.canUnderlay(theme)) {
             com.kingzcheung.xime.ui.theme.CustomImageTheme.setBase(context, theme.id)
@@ -230,7 +232,7 @@ private fun ThemeSettingsPage(
                 )
             }
             
-            schemes.chunked(3).forEach { rowThemes ->
+            officialSchemes.chunked(3).forEach { rowThemes ->
                 item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -255,6 +257,55 @@ private fun ThemeSettingsPage(
                 
                 item {
                     Spacer(modifier = Modifier.height(1.dp))
+                }
+            }
+
+            if (thirdPartySchemes.isNotEmpty()) {
+                item {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "第三方主题",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.settingsSearchAnchor("第三方主题", bleed = 6.dp, bleedVertical = 4.dp).fillMaxWidth().padding(bottom = 6.dp)
+                    )
+                }
+
+                item {
+                    Text(
+                        text = "精选自开源社区（xime-layouts 等）协调配色，只改配色不影响当前布局。点击可预览。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 6.dp)
+                    )
+                }
+
+                thirdPartySchemes.chunked(3).forEach { rowThemes ->
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowThemes.forEach { theme ->
+                                KeyboardThemeCard(
+                                    theme = theme,
+                                    glass = glass,
+                                    isSelected = schemeId == theme.id,
+                                    onClick = {
+                                        previewTheme = theme
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            repeat(3 - rowThemes.size) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+
+                    item {
+                        Spacer(modifier = Modifier.height(1.dp))
+                    }
                 }
             }
             

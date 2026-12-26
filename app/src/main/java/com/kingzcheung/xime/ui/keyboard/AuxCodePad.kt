@@ -73,7 +73,7 @@ internal fun AuxCodePad(
             onRelease = { onKeyRelease?.invoke("delete") },
             backgroundColor = specialKeyBackgroundColor,
             iconColor = specialKeyTextColor,
-            swipeText = "清空".takeUnless { prefs.hideFunctionKeyHints },
+            swipeText = null,
             onSwipe = { onKeyPress("clear_composition") },
             followSymbolSwipeDirection = true,
             upFeedback = KeyFlickFeedback.DELETE,

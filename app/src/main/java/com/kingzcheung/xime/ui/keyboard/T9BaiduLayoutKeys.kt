@@ -163,9 +163,10 @@ internal fun Modifier.swipeSwitchNineAndFull(
     val view = LocalView.current
     this.pointerInput(Unit) {
         val thresholdPx = 64.dp.toPx()
+        val moveSlopPx = 16.dp.toPx()
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            if (!currentEnabled) return@awaitEachGesture
+            if (!currentEnabled || ActiveLongPressPopupGuard.active) return@awaitEachGesture
             val w = size.width.toFloat()
             val h = size.height.toFloat()
             if (w <= 0f || h <= 0f) return@awaitEachGesture
@@ -175,12 +176,14 @@ internal fun Modifier.swipeSwitchNineAndFull(
             if (!inMiddleArea) return@awaitEachGesture
 
             val startPos = down.position
+            val downTime = down.uptimeMillis
+            var startedMoving = false
             var triggered = false
             var aborted = false
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
-                // 多指并发快速连打不触发布局切换
-                if (event.changes.count { it.pressed } > 1) {
+                // 多指并发快速连打或已弹出长按选字浮窗时，不触发布局切换
+                if (event.changes.count { it.pressed } > 1 || ActiveLongPressPopupGuard.active) {
                     aborted = true
                 }
                 val change = event.changes.firstOrNull { it.id == down.id } ?: break
@@ -192,13 +195,31 @@ internal fun Modifier.swipeSwitchNineAndFull(
                 if (!aborted) {
                     val dx = change.position.x - startPos.x
                     val dy = change.position.y - startPos.y
-                    if (abs(dy) > thresholdPx * 0.7f && abs(dy) >= abs(dx)) {
+                    val elapsed = change.uptimeMillis - downTime
+                    if (!startedMoving) {
+                        if (abs(dx) > moveSlopPx || abs(dy) > moveSlopPx) {
+                            // 先原地长按超过 220ms 再左右拖动（典型场景：长按弹出字母/符号气泡后左右选字），绝不切键盘
+                            if (elapsed > 220L) {
+                                aborted = true
+                            } else {
+                                startedMoving = true
+                            }
+                        } else if (elapsed > 220L) {
+                            aborted = true
+                        }
+                    }
+                    if (!aborted && elapsed > 480L) {
                         aborted = true
-                    } else if (abs(dx) >= thresholdPx && abs(dx) > abs(dy) * 2.2f) {
-                        triggered = true
-                        change.consume()
-                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        currentToggle()
+                    }
+                    if (!aborted) {
+                        if (abs(dy) > thresholdPx * 0.7f && abs(dy) >= abs(dx)) {
+                            aborted = true
+                        } else if (abs(dx) >= thresholdPx && abs(dx) > abs(dy) * 2.2f) {
+                            triggered = true
+                            change.consume()
+                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            currentToggle()
+                        }
                     }
                 }
                 if (!change.pressed) break
@@ -782,12 +803,12 @@ internal fun QwertyBaiduBottomRow(
 }
 
 /**
- * 九键右侧第 3 行（原「0」位）：剪贴板 / 复制粘贴四向复合键（纯图标风格，视觉干净统一）。
- * - 点按：打开剪贴板面板
+ * 九键右侧第 3 行（原「0」位）：一键粘贴 / 剪贴板四向复合键（纯图标风格，视觉干净统一）。
+ * - 点按：直接粘贴上一次复制的文本（省一步）
+ * - 长按 / 右滑：打开剪贴板历史面板
  * - 上滑：复制
  * - 下滑：剪切
  * - 左滑：全选
- * - 右滑 / 长按：粘贴
  */
 @Composable
 internal fun T9ClipboardActionKey(
@@ -857,14 +878,14 @@ internal fun T9ClipboardActionKey(
             .fillMaxWidth()
             .testTag("t9-clipboard-key")
             .semantics {
-                contentDescription = "剪贴板"
-                onClick { currentOpenClipboard(); true }
+                contentDescription = "粘贴"
+                onClick { currentGestureAction?.invoke(GestureAction.PASTE, ""); true }
             }
             .pointerInput(Unit) {
                 detectExclusiveKeyGestures {
                     KeyGestureActions(
-                        text = "剪贴板",
-                        onTap = { currentOpenClipboard() },
+                        text = "粘贴",
+                        onTap = { currentGestureAction?.invoke(GestureAction.PASTE, "") },
                         onPress = { keyDown = true; currentOnPress?.invoke() },
                         onRelease = { keyDown = false; currentOnRelease?.invoke() },
                         onPreview = { state ->
@@ -876,18 +897,18 @@ internal fun T9ClipboardActionKey(
                         onDown = { currentGestureAction?.invoke(GestureAction.CUT, "") },
                         leftText = "全选",
                         onLeft = { currentGestureAction?.invoke(GestureAction.SELECT_ALL, "") },
-                        rightText = "粘贴",
-                        onRight = { currentGestureAction?.invoke(GestureAction.PASTE, "") },
+                        rightText = "剪贴板",
+                        onRight = { currentOpenClipboard() },
                         horizontalThresholdDp = 24f,
                         verticalThresholdDp = 24f,
                         reserveHorizontalSwipe = true,
                         freeDirection = true,
-                        onLongPress = { currentGestureAction?.invoke(GestureAction.PASTE, "") },
+                        onLongPress = { currentOpenClipboard() },
                         onLongPressFeedback = {
                             view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                         },
                         longPressTimeoutMillis = prefs.symbolLongPressMs,
-                        longPressBubbleText = "粘贴",
+                        longPressBubbleText = "剪贴板",
                     )
                 }
             }

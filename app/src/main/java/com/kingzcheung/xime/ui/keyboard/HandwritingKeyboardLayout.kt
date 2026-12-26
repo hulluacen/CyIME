@@ -656,7 +656,7 @@ private fun HandwritingFunctionKey(action: String, onClick: () -> Unit, backgrou
             followSymbolSwipeDirection = true, deleteKey = true,
             upFeedback = KeyFlickFeedback.DELETE,
             downFeedback = KeyFlickFeedback.UNDO,
-            swipeText = "清空", swipeUpLabel = "清空", swipeDownLabel = "撤回",
+            swipeText = null, swipeUpLabel = "清空", swipeDownLabel = "撤回",
             backgroundColor = keyBackground, iconColor = keyForeground,
             modifier = modifier.semantics { contentDescription = label }.testTag("handwriting-key:delete"),
         )

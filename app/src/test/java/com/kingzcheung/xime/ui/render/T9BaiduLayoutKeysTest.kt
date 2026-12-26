@@ -166,8 +166,10 @@ class T9BaiduLayoutKeysTest {
         rule.waitForIdle()
         assertTrue("Expected swipe up on space to commit 0, got $committedTexts", "0" in committedTexts)
 
-        // 4. Verify right-column clipboard 4-way key (icon-only still supports all gestures)
+        // 4. Verify right-column paste/clipboard 4-way key (tap = direct PASTE, right/long-press = clipboard)
         rule.onNodeWithTag("t9-clipboard-key").performClick()
+        rule.waitForIdle()
+        assertEquals(GestureAction.PASTE to "", gestureEvents.firstOrNull())
         rule.onNodeWithTag("t9-clipboard-key").performTouchInput { swipeUp() }
         rule.onNodeWithTag("t9-clipboard-key").performTouchInput { swipeDown() }
         rule.onNodeWithTag("t9-clipboard-key").performTouchInput { swipeLeft() }
@@ -179,7 +181,7 @@ class T9BaiduLayoutKeysTest {
         assertTrue((GestureAction.SELECT_ALL to "") in gestureEvents)
         assertTrue((GestureAction.PASTE to "") in gestureEvents)
 
-        // 5. Verify middle-area horizontal swipe triggers 9-key <-> 26-key switch
+        // 5. Verify fast middle-area horizontal swipe triggers 9-key <-> 26-key switch
         rule.onNodeWithTag("t9-root").performTouchInput {
             swipeRight(startX = width * 0.30f, endX = width * 0.78f)
         }
@@ -188,6 +190,23 @@ class T9BaiduLayoutKeysTest {
         }
         rule.waitForIdle()
         assertEquals("Expected both right and left middle swipes to toggle layout", 2, swipeSwitchedCount)
+
+        // 6. Regression guard: holding still (long-press popup) then sliding horizontally must NOT switch layout
+        rule.onNodeWithTag("t9-root").performTouchInput {
+            val y = height * 0.40f
+            down(androidx.compose.ui.geometry.Offset(width * 0.30f, y))
+            advanceEventTime(300L)
+            moveTo(androidx.compose.ui.geometry.Offset(width * 0.78f, y))
+            up()
+        }
+        rule.waitForIdle()
+        assertEquals("Long-press followed by horizontal slide must not trigger layout switch", 2, swipeSwitchedCount)
+
+        // 7. Verify curated third-party themes are registered and distinct from official themes
+        val thirdParty = KeyboardThemes.themes.filter { it.isThirdParty }
+        assertEquals(12, thirdParty.size)
+        assertEquals("微信主题", KeyboardThemes.getThemeById("tp_wechat").name)
+        assertEquals("Gboard 极简", KeyboardThemes.getThemeById("tp_gboard").name)
     }
 
     @Test
