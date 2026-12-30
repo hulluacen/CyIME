@@ -32,6 +32,10 @@ import com.kingzcheung.xime.service.commitEnglishLetter
 import com.kingzcheung.xime.settings.KeysConfigHelper
 import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.ui.keyboard.AppFonts
+import com.kingzcheung.xime.ui.keyboard.CandidateEntry
+import com.kingzcheung.xime.ui.keyboard.CandidatePage
+import com.kingzcheung.xime.ui.keyboard.CandidatePageCallbacks
+import com.kingzcheung.xime.ui.keyboard.CandidatePageState
 import com.kingzcheung.xime.ui.keyboard.EditKeyboardLayout
 import com.kingzcheung.xime.ui.keyboard.KeyboardCallbacks
 import com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences
@@ -441,5 +445,83 @@ class T9BaiduLayoutKeysTest {
         assertTrue("clipboard" in editActions)
         assertTrue("line_start" in editActions)
         assertTrue("line_end" in editActions)
+    }
+
+    @Test
+    fun verifyExpandedCandidatePageReturnRailAndCompactGrid() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        KeysConfigHelper.loadConfig(app)
+        KeyboardThemes.initFromConfig(app)
+        AppFonts.initialize(app)
+
+        var returnClicks = 0
+        var clearClicks = 0
+        rule.setContent {
+            val palette = resolveKeyboardPalette("soft_blue", dark = false)
+            CompositionLocalProvider(
+                LocalKeyboardPalette provides palette,
+                LocalKeyboardInputPreferences provides KeyboardInputPreferences(),
+            ) {
+                MaterialTheme {
+                    Box(
+                        Modifier
+                            .requiredSize(392.dp, 240.dp)
+                            .background(palette.background)
+                            .testTag("cand-page-root")
+                    ) {
+                        CandidatePage(
+                            state = CandidatePageState(
+                                candidates = listOf(
+                                    CandidateEntry("利空", globalIndex = 4),
+                                    CandidateEntry("基隆", globalIndex = 5),
+                                    CandidateEntry("鸡笼", globalIndex = 6),
+                                    CandidateEntry("集控", globalIndex = 7),
+                                    CandidateEntry("祭孔", globalIndex = 8),
+                                    CandidateEntry("集拢", globalIndex = 9),
+                                    CandidateEntry("吉隆沟", globalIndex = 10),
+                                    CandidateEntry("基隆河", globalIndex = 11),
+                                    CandidateEntry("级控", globalIndex = 12),
+                                    CandidateEntry("里", globalIndex = 13),
+                                    CandidateEntry("李", globalIndex = 14),
+                                    CandidateEntry("理", globalIndex = 15),
+                                    CandidateEntry("力", globalIndex = 16),
+                                ),
+                                railPinyinOptions = listOf("ji", "li", "j", "k"),
+                                railSelectedPinyinIndex = 1,
+                                railAccentColor = palette.accent,
+                                backgroundColor = palette.background,
+                                textColor = palette.text,
+                                keyBackgroundColor = palette.key,
+                                matchT9Geometry = true,
+                            ),
+                            callbacks = CandidatePageCallbacks(
+                                onCandidateSelect = {},
+                                onToggleSingleCharFilter = {},
+                                onClearComposition = { clearClicks++ },
+                                onReturn = { returnClicks++ },
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+
+        System.getenv("CYIME_CAND_SHOT")?.takeIf { it.isNotBlank() }?.let { path ->
+            captureNode("cand-page-root", path)
+        }
+
+        rule.onNodeWithTag("expanded-return-key").assertExists()
+        rule.onNodeWithTag("expanded-reset-key").assertExists()
+        rule.onNodeWithTag("expanded-delete-key").assertExists()
+        rule.onNodeWithTag("expanded-page-previous").assertDoesNotExist()
+        rule.onNodeWithTag("expanded-page-next").assertDoesNotExist()
+        rule.onNodeWithTag("expanded-enter-key").assertDoesNotExist()
+
+        rule.onNodeWithTag("expanded-return-key").performClick()
+        rule.onNodeWithTag("expanded-reset-key").performClick()
+        rule.waitForIdle()
+        assertEquals(1, returnClicks)
+        assertEquals(1, clearClicks)
     }
 }

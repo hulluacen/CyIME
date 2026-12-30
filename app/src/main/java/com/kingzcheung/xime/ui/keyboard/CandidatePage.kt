@@ -34,6 +34,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,6 +52,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
@@ -108,6 +110,12 @@ data class CandidatePageState(
     val onStroke: ((Char) -> Unit)? = null,
     /** 已经点了的笔画（h s p n z），这一排右边显示出来，点它清掉。 */
     val strokeCode: String = "",
+    /** 引擎侧辅助码/笔画筛选是否生效（无匹配时同样显示空结果提示，不丢失输入）。 */
+    val auxCodeActive: Boolean = false,
+    /** 当前笔画/引导筛选模式：true = 逐字筛选，false = 末字筛选（与设置页共用同一开关）。 */
+    val strokeFilterFromFirst: Boolean = false,
+    /** 展开页笔画栏旁的「逐字 / 末字」快捷切换回调。 */
+    val onToggleStrokeFilterMode: (() -> Unit)? = null,
     val onClearStrokes: (() -> Unit)? = null,
     /** 候选栏上还有字（列表只放候选栏之后的）：列表空了不算「没有这样起笔的候选」。 */
     val barHasCandidates: Boolean = false,
@@ -166,6 +174,8 @@ data class CandidatePageCallbacks(
     val onUndoClear: (() -> Unit)? = null,
     /** 在候选区左右划过门槛：收回展开页，回到键盘（用户 11-20，右边不再有收回按钮）。 */
     val onCollapse: (() -> Unit)? = null,
+    /** 展开选词页右下角「返回」键：收起展开选词页并直接返回主键盘。 */
+    val onReturn: (() -> Unit)? = null,
     val onMoreSingleCharacters: (() -> Unit)? = null,
 )
 
@@ -244,8 +254,9 @@ private fun CandidatePageContent(
     paintBackground: Boolean = true,
 ) {
     val configuration = LocalConfiguration.current
-    // 展开页候选字号与候选栏一起随键盘放大。
-    val candidateTextSize = (rememberCandidateTextSize() * LocalCandidateBarScale.current).roundToInt()
+    // 展开页候选字号适度收紧（0.88 倍），提升每行可展示词数，扫视更规整紧凑。
+    val candidateTextSize = (rememberCandidateTextSize() * LocalCandidateBarScale.current * 0.88f)
+        .roundToInt().coerceIn(14, 20)
     val isLandscape =
         configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     val leftRailWidth = if (isLandscape) 48.dp else 40.dp
@@ -290,12 +301,12 @@ private fun CandidatePageContent(
             val matchKeyboard = t9 || qwerty != null
             val compactRail = matchKeyboard || isLandscape || maxHeight < 226.dp
             val leftWidth = qwerty?.let { maxWidth * it.modeFraction }
-                ?: if (t9) maxWidth * (0.8f / 5f) else leftRailWidth
+                ?: if (t9) maxWidth * (NineGridFrame.SIDE / 5f) else leftRailWidth
             val deleteWidth = qwerty?.deleteWidth(maxWidth.value)?.dp
             val enterWidth = qwerty?.let { maxWidth * it.enterFraction }
             val rightWidth = qwerty?.let {
                 maxOf(maxWidth * it.enterFraction, it.deleteWidth(maxWidth.value).dp + it.deleteEndInsetDp.dp)
-            } ?: if (t9) maxWidth * (0.8f / 5f) else rightRailWidth
+            } ?: if (t9) maxWidth * (NineGridFrame.ACTION / 5f) else rightRailWidth
             Row(
                 modifier = Modifier
                     .fillMaxSize()
@@ -443,9 +454,9 @@ private fun CandidatePageContent(
                         flingBehavior = rememberCandidateFlingBehavior(),
                         contentPadding = PaddingValues(vertical = 6.dp)
                     ) {
-                        if (candidateRows.isEmpty() && state.strokeCode.isNotEmpty() && !state.barHasCandidates) {
+                        if (candidateRows.isEmpty() && (state.strokeCode.isNotEmpty() || state.auxCodeActive) && !state.barHasCandidates) {
                             item(contentType = "strokeEmpty") {
-                                Text("没有这样起笔的候选，按退格删掉一笔",
+                                Text("没有匹配的候选，按退格可删去筛选条件",
                                     color = state.textColor.copy(alpha = 0.6f), fontSize = 13.sp,
                                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp).testTag("stroke-filter-empty"))
                             }
@@ -455,19 +466,29 @@ private fun CandidatePageContent(
                             // Reflow changes row membership; do not reuse a cached row by its first word alone.
                             key = { _, row -> row.joinToString(",") { it.globalIndex.toString() } },
                             contentType = { _, _ -> "candidateRow" }
-                        ) { _, row ->
-                            // 估算只负责惰性分组；最终按真实文字宽度分配空间，长短词不会等分挤压。
-                            FlexRow(Modifier.fillMaxWidth(), horizontalSpacing = 6.dp, verticalSpacing = 0.dp) {
-                                row.forEachIndexed { colIndex, entry ->
-                                    if (colIndex > 0) FlexRowDivider(dividerColor)
-                                    CandidatePageItem(
-                                        entry = entry,
-                                        textSizeSp = candidateTextSize,
-                                        showComment = showComments,
-                                        onClick = { callbacks.onCandidateSelect(entry) },
-                                        onLongClick = { callbacks.onCandidateLongPress?.invoke(entry) },
-                                        textColor = state.textColor,
-                                        modifier = Modifier.testTag("expanded-candidate:${entry.globalIndex}")
+                        ) { rowIndex, row ->
+                            // 估算只负责惰性分组；最终按真实文字宽度分配空间，配合细横线形成清爽规整的词表网格。
+                            Column(Modifier.fillMaxWidth()) {
+                                FlexRow(Modifier.fillMaxWidth(), horizontalSpacing = 4.dp, verticalSpacing = 0.dp) {
+                                    row.forEachIndexed { colIndex, entry ->
+                                        if (colIndex > 0) FlexRowDivider(dividerColor)
+                                        CandidatePageItem(
+                                            entry = entry,
+                                            textSizeSp = candidateTextSize,
+                                            showComment = showComments,
+                                            onClick = { callbacks.onCandidateSelect(entry) },
+                                            onLongClick = { callbacks.onCandidateLongPress?.invoke(entry) },
+                                            textColor = state.textColor,
+                                            modifier = Modifier.testTag("expanded-candidate:${entry.globalIndex}")
+                                        )
+                                    }
+                                }
+                                if (rowIndex < candidateRows.lastIndex) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(0.5.dp)
+                                            .background(dividerColor.copy(alpha = 0.45f))
                                     )
                                 }
                             }
@@ -512,6 +533,9 @@ private fun CandidatePageContent(
                     state.onStroke?.let { onStroke ->
                         StrokeFilterRow(
                             onStroke = onStroke,
+                            fromFirst = state.strokeFilterFromFirst,
+                            onToggleMode = state.onToggleStrokeFilterMode,
+                            accentColor = if (state.railAccentColor != Color.Unspecified) state.railAccentColor else state.textColor,
                             keyBg = keyBg,
                             textColor = state.textColor,
                             matchKeyboard = matchKeyboard,
@@ -528,8 +552,8 @@ private fun CandidatePageContent(
 
                 Spacer(modifier = Modifier.width(if (matchKeyboard) 0.dp else 8.dp))
 
-                // ── 右栏：退格 / 上一页 / 下一页 / 回车 ──
-                // Typing layouts reuse their four row cells and visual spacing, including tall keyboards.
+                // ── 右栏：退格 / 重输(纯图标) / 返回(占下方两格，与符号页和数字键盘完全统一) ──
+                // 去掉与顶部收起箭头撞脸的上下翻页箭头，列表直接上下滑动浏览，右下角「返回」一键退回主键盘。
                 Column(
                     modifier = Modifier
                         .fillMaxHeight()
@@ -538,9 +562,11 @@ private fun CandidatePageContent(
                         .padding(vertical = if (matchKeyboard) 0.dp else 6.dp),
                     horizontalAlignment = Alignment.End,
                     verticalArrangement = if (matchKeyboard) Arrangement.spacedBy(0.dp) else if (compactRail) Arrangement.spacedBy(4.dp)
-                        else Arrangement.spacedBy(10.dp, Alignment.CenterVertically)
+                        else Arrangement.spacedBy(8.dp, Alignment.CenterVertically)
                 ) {
-                    val railKeyModifier = if (compactRail) Modifier.weight(1f) else Modifier.size(46.dp)
+                    val railKeyModifier = if (compactRail) Modifier.weight(1f) else Modifier.weight(1f).fillMaxWidth()
+                    val returnKeyModifier = if (compactRail) Modifier.weight(2f) else Modifier.weight(1.5f).fillMaxWidth()
+                    val returnAction = callbacks.onReturn ?: callbacks.onCollapse ?: callbacks.onEnter
                     CompositionLocalProvider(
                         LocalKeyCornerRadius provides if (matchKeyboard) LocalKeyCornerRadius.current else KeyShapes.current.radius(14.dp),
                         LocalKeyVisualPadding provides if (matchKeyboard) LocalKeyVisualPadding.current else PaddingValues(0.dp),
@@ -576,28 +602,37 @@ private fun CandidatePageContent(
                             visualPadding = if (matchKeyboard) null else PaddingValues(0.dp),
                         )
                         }
-                        CandidatePagingButton(
-                            onClick = { onHapticFeedback?.invoke(); scrollPage(-1) },
-                            enabled = listState.canScrollBackward,
-                            previous = true, keyBg = keyBg, foreground = state.textColor, matchKeyboard = matchKeyboard,
-                            modifier = railKeyModifier.testTag("expanded-page-previous"),
-                        )
-                        CandidatePagingButton(
-                            onClick = { onHapticFeedback?.invoke(); scrollPage(1) },
-                            enabled = listState.canScrollForward,
-                            previous = false, keyBg = keyBg, foreground = state.textColor, matchKeyboard = matchKeyboard,
-                            modifier = railKeyModifier.testTag("expanded-page-next"),
-                        )
-                        ActionKeyButton(
-                            text = state.enterKeyText,
-                            onClick = { callbacks.onEnter?.invoke() },
-                            backgroundColor = keyBg,
-                            textColor = state.textColor,
-                            modifier = railKeyModifier.then(if (enterWidth != null) Modifier.width(enterWidth) else Modifier)
-                                .testTag("expanded-enter-key"),
-                            onPress = { callbacks.onKeyPressDown?.invoke("enter") },
-                            onRelease = { callbacks.onKeyRelease?.invoke("enter") },
+                        SwipeableIconKeyButton(
+                            icon = rememberVectorPainter(Icons.Default.Refresh),
+                            onClick = {
+                                onHapticFeedback?.invoke()
+                                (clearStrokes ?: callbacks.onClearComposition)?.invoke()
+                            },
+                            onPress = { callbacks.onKeyPressDown?.invoke("clear") },
+                            onRelease = { callbacks.onKeyRelease?.invoke("clear") },
+                            backgroundColor = LocalFunctionKeyColors.current?.background ?: keyBg,
+                            iconColor = LocalFunctionKeyColors.current?.foreground ?: state.textColor,
+                            modifier = railKeyModifier
+                                .semantics { contentDescription = "重输" }
+                                .testTag("expanded-reset-key"),
                             shadowEnabled = false,
+                            visualPadding = if (matchKeyboard) null else PaddingValues(0.dp),
+                        )
+                        KeyButton(
+                            text = "返回",
+                            onClick = {
+                                onHapticFeedback?.invoke()
+                                returnAction?.invoke()
+                            },
+                            backgroundColor = LocalFunctionKeyColors.current?.background ?: keyBg,
+                            textColor = LocalFunctionKeyColors.current?.foreground ?: state.textColor,
+                            modifier = returnKeyModifier.then(if (enterWidth != null) Modifier.width(enterWidth) else Modifier)
+                                .fillMaxHeight()
+                                .semantics { contentDescription = "返回" }
+                                .testTag("expanded-return-key"),
+                            onPress = { callbacks.onKeyPressDown?.invoke("back") },
+                            shadowEnabled = false,
+                            fontSize = 15.sp,
                         )
                     }
                 }
@@ -608,15 +643,20 @@ private fun CandidatePageContent(
     }
 }
 
-/** 展开页候选区底排五等分笔画键：高度与左右栏底键（单字 / 回车）同占 1/4 键区，已点笔画显示在顶部拼音栏并参与退格删除。 */
+/** 展开页候选区底排五等分笔画键 + 紧凑「逐字 / 末字」切换键：高度与左右栏底键同占 1/4 键区，已点笔画显示在顶部拼音栏并参与退格删除。 */
 @Composable
 private fun StrokeFilterRow(
     onStroke: (Char) -> Unit,
+    fromFirst: Boolean,
+    onToggleMode: (() -> Unit)?,
+    accentColor: Color,
     keyBg: Color,
     textColor: Color,
     matchKeyboard: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val modeLabel = if (fromFirst) "逐字" else "末字"
+    val modeDescription = if (fromFirst) "逐字筛选，点按切换为末字筛选" else "末字筛选，点按切换为逐字筛选"
     if (matchKeyboard) {
         Row(
             modifier.testTag("stroke-filter-row"),
@@ -630,6 +670,18 @@ private fun StrokeFilterRow(
                     textColor = textColor,
                     modifier = Modifier.weight(1f).fillMaxHeight().testTag("stroke-filter:$stroke")
                         .semantics { contentDescription = "笔画 $glyph" },
+                    shadowEnabled = false,
+                )
+            }
+            if (onToggleMode != null) {
+                KeyButton(
+                    text = modeLabel,
+                    onClick = onToggleMode,
+                    backgroundColor = if (fromFirst) accentColor.copy(alpha = 0.14f) else keyBg,
+                    textColor = if (fromFirst) accentColor else textColor.copy(alpha = 0.78f),
+                    fontSize = 12.sp,
+                    modifier = Modifier.weight(1.15f).fillMaxHeight().testTag("stroke-filter-mode")
+                        .semantics { contentDescription = modeDescription },
                     shadowEnabled = false,
                 )
             }
@@ -650,6 +702,23 @@ private fun StrokeFilterRow(
                         .semantics { contentDescription = "笔画 $glyph" },
                 ) {
                     Text(glyph, color = textColor, fontSize = 16.sp, maxLines = 1)
+                }
+            }
+            if (onToggleMode != null) {
+                RailKey(
+                    onClick = onToggleMode,
+                    keyBg = if (fromFirst) accentColor.copy(alpha = 0.16f) else keyBg,
+                    textColor = if (fromFirst) accentColor else textColor.copy(alpha = 0.78f),
+                    cornerRadius = 8.dp,
+                    modifier = Modifier.weight(1.15f).fillMaxHeight().testTag("stroke-filter-mode")
+                        .semantics { contentDescription = modeDescription },
+                ) {
+                    Text(
+                        modeLabel,
+                        color = if (fromFirst) accentColor else textColor.copy(alpha = 0.78f),
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                    )
                 }
             }
         }
@@ -706,9 +775,19 @@ private fun CandidatePageItem(
     val keyDown by interactionSource.collectIsPressedAsState()
     val isPressed = LocalKeyboardInputPreferences.current.keyHighlightEnabled && keyDown
     val currentLongClick by rememberUpdatedState(onLongClick)
+    val currentClick by rememberUpdatedState(onClick)
+    val pressCapture by rememberUpdatedState(LocalCandidatePressCapture.current)
+    val currentGlobalIndex by rememberUpdatedState(entry.globalIndex)
+    // A02: 按下瞬间锁定当时的候选点击快照，防止按下至抬起之间异步重排把同一位置换成别的词后误提交新词。
+    var pressedClick by remember { androidx.compose.runtime.mutableStateOf<(() -> Unit)?>(null) }
+    val candidateSpeech = LocalCandidateSpeech.current
 
     Box(
         modifier = modifier.then(gamepadTarget(GamepadTargetKind.CANDIDATE))
+            .then(if (candidateSpeech == null) Modifier else Modifier.semantics(mergeDescendants = true) {
+                role = Role.Button
+                onClick { currentClick(); true }
+            })
             .clip(RoundedCornerShape(6.dp))
             .background(if (isPressed) textColor.copy(alpha = 0.12f) else Color.Transparent)
             // 鼠标右键 = 长按，见 secondaryClick。
@@ -716,16 +795,28 @@ private fun CandidatePageItem(
             .tolerantClick(
                 showRipple = false,
                 interactionSource = interactionSource,
-                onLongClick = onLongClick,
-                onClick = onClick
+                onPressDown = {
+                    if (currentGlobalIndex >= 0) pressCapture?.invoke(currentGlobalIndex, true)
+                    pressedClick = currentClick
+                },
+                onLongClick = onLongClick?.let { { pressedClick = null; currentLongClick?.invoke() } },
+                onClick = {
+                    val tap = pressedClick ?: currentClick
+                    pressedClick = null
+                    tap()
+                },
             )
-            .padding(horizontal = 4.dp, vertical = 8.dp),
+            .padding(horizontal = 4.dp, vertical = 5.dp),
         contentAlignment = Alignment.Center
     ) {
+        // 单字读屏时念「张，紧张的张」，见 CandidateSpeech；写在字自己身上，读屏才不会把字再念一遍。
+        val spoken = candidateSpeech?.invoke(entry.text)?.let { if (displayComment.isBlank()) it else "$it，$displayComment" }
         BasicText(
             text = annotated,
-            style = TextStyle(fontWeight = FontWeight.Normal, lineHeight = 25.sp,
+            modifier = if (spoken == null) Modifier else Modifier.semantics { contentDescription = spoken },
+            style = TextStyle(fontWeight = FontWeight.Normal, lineHeight = (textSizeSp * 1.28f).sp,
                 platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)).withInputTextLocale(),
+            inlineContent = ExtHanGlyphs.inlineContent(annotated, textColor),
         )
     }
 }
@@ -961,6 +1052,7 @@ private fun CandidateRailSymbolKey(
                     androidx.compose.ui.platform.LocalDensity.current.fontScale,
                     LocalKeyboardInputPreferences.current.keyTextScale,
                 )
+                val opticalOffsetPx = rememberOpticalCenterOffsetPx(shown, fittedSize)
                 Text(
                     text = shown,
                     color = textColor,
@@ -968,7 +1060,9 @@ private fun CandidateRailSymbolKey(
                     lineHeight = (fittedSize * 1.2f).sp,
                     fontWeight = FontWeight.Normal,
                     maxLines = 1,
-                    modifier = Modifier.padding(vertical = 2.dp),
+                    modifier = Modifier
+                        .padding(vertical = 2.dp)
+                        .graphicsLayer { translationX = opticalOffsetPx },
                     fontFamily = AppFonts.keyFontFamily,
                 )
             } else {
@@ -1036,10 +1130,10 @@ private fun CandidatePagingButton(
         BoxWithConstraints(modifier.semantics(mergeDescendants = true) { if (!enabled) disabled() }) {
             val padding = scaledKeyVisualPadding()
             val capHeight = (maxHeight - padding.calculateTopPadding() - padding.calculateBottomPadding()).coerceAtLeast(0.dp)
-            val radius = minOf(14.dp * keyContentScale(maxWidth.value, capHeight.value), minOf(maxWidth, capHeight) * .3f)
             val iconSize = keyIconSizeDp(maxWidth.value, capHeight.value, 20f).dp
             RailKey(onClick, keyBg, foreground, Modifier.fillMaxSize(), enabled,
-                cornerRadius = radius, visualPadding = padding) {
+                // 和同一栏的退格、确认键同一个圆角（#831）。
+                cornerRadius = LocalKeyCornerRadius.current, visualPadding = padding) {
                 Icon(if (previous) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
                     contentDescription = if (previous) "上一页" else "下一页",
                     tint = foreground.copy(alpha = if (enabled) 1f else .3f),

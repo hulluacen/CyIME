@@ -48,6 +48,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
@@ -197,7 +198,10 @@ onKeyPressDown: ((String) -> Unit)?,
     // 键缝动效的光层（默认关，关着时是 null）。
     val gapLight = rememberKeyGapLight()
 
-    CompositionLocalProvider(LocalKeyCornerRadius provides keyCornerRadius, LocalLongPressMenuKeyboard provides longPressMenuKeyboard,
+    val resolvedCornerRadius = com.kingzcheung.xime.ui.theme.currentThemeLook()
+        ?.resolveCornerRadius(keyCornerRadius, LocalKeyboardKeyVisualMetrics.current.capShortEdge)
+        ?: com.kingzcheung.xime.ui.theme.KeyShapes.current.radius(keyCornerRadius)
+    CompositionLocalProvider(LocalKeyCornerRadius provides resolvedCornerRadius, LocalLongPressMenuKeyboard provides longPressMenuKeyboard,
         LocalKeyGapLight provides gapLight) {
     Box(
         modifier = modifier
@@ -657,9 +661,12 @@ private fun StrokeKeyboardContent(
                     state != null && inputProfile != null && callbacks != null && state.usesT9CandidateNavigation(inputProfile)
                 }
             }
+            val iconStyle = com.kingzcheung.xime.ui.theme.currentThemeLook()?.iconStyle
             if (!mergeZero) NineKeyButton(
                 digit = "", letters = if (nextCandidate) "下一项" else "0",
-                icon = if (nextCandidate) rememberVectorPainter(Icons.AutoMirrored.Filled.KeyboardArrowRight) else null,
+                icon = if (nextCandidate) rememberVectorPainter(
+                    com.kingzcheung.xime.ui.theme.ThemeIcons.arrowRight(iconStyle) ?: Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                ) else null,
                 iconSizeDp = T9NextCandidateIconDp,
                 onClick = {
                     val state = candidateState?.value
@@ -749,6 +756,7 @@ private fun StrokeSymbolItem(
                 backgroundColor, textColor, LocalKeyboardInputPreferences.current.frostedGlass,
                 legacyStateColor = backgroundColor.copy(alpha = 0.7f), pressed = true,
             ) else Color.Transparent)
+            .screenReaderKey(text) { currentOnPress?.invoke(); currentOnClick(); currentOnRelease?.invoke() }
             .pointerInput(Unit) {
                 detectTapGestures(onPress = {
                     keyDown = true
@@ -769,6 +777,7 @@ private fun StrokeSymbolItem(
             LocalDensity.current.fontScale,
             LocalKeyboardInputPreferences.current.keyTextScale,
         )
+        val opticalOffsetPx = rememberOpticalCenterOffsetPx(shown, fittedSize)
         Text(
             text = shown,
             color = textColor,
@@ -777,7 +786,9 @@ private fun StrokeSymbolItem(
             fontWeight = FontWeight.Normal,
             textAlign = TextAlign.Center,
             maxLines = 1,
-            modifier = Modifier.padding(vertical = 2.dp),
+            modifier = Modifier
+                .padding(vertical = 2.dp)
+                .graphicsLayer { translationX = opticalOffsetPx },
             fontFamily = AppFonts.keyFontFamily
         )
     }

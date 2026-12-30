@@ -45,6 +45,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
@@ -72,6 +73,34 @@ import com.kingzcheung.xime.ui.theme.LocalKeyboardPalette
 import com.kingzcheung.xime.viewmodel.KeyboardUiState
 import com.kingzcheung.xime.viewmodel.ShiftMode
 import kotlin.math.abs
+
+/**
+ * 计算全角中文标点（如 ， 。 、 ； ： ？ ！）的字形墨迹水平居中偏移（px）。
+ * 中文字体的全角标点把实际墨迹画在字符框左半侧，直接居中字符框会导致肉眼明显偏左；
+ * 通过 Paint.getTextBounds 测出实际墨迹中心与字符前进宽度中心的差值，仅对单字符标点做精确水平补偿，
+ * 让九键/笔画/展开候选左栏的标点与数字键盘左栏（+ - * /）在视觉中轴线上严格对齐。
+ */
+@Composable
+internal fun rememberOpticalCenterOffsetPx(text: String, fontSizeSp: Float): Float {
+    val density = LocalDensity.current
+    return remember(text, fontSizeSp, density.density, density.fontScale) {
+        if (text.length != 1) return@remember 0f
+        val ch = text[0]
+        if (ch !in "，。、；：？！…～·—‘’“”（）【】《》") return@remember 0f
+        val paint = android.graphics.Paint().apply {
+            textSize = fontSizeSp * density.density * density.fontScale
+            isAntiAlias = true
+        }
+        val advance = paint.measureText(text)
+        if (advance <= 0f) return@remember 0f
+        val bounds = android.graphics.Rect()
+        paint.getTextBounds(text, 0, text.length, bounds)
+        if (bounds.width() <= 0) return@remember 0f
+        val glyphCenter = bounds.left + bounds.width() / 2f
+        val boxCenter = advance / 2f
+        (boxCenter - glyphCenter).coerceIn(-advance * 0.45f, advance * 0.45f)
+    }
+}
 
 /**
  * 九键自定义底行权重（中段 5 键，总和严格等于 [NineGridFrame.MAIN] = 3.64f）。
