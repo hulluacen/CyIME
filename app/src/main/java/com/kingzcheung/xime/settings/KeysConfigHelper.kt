@@ -966,7 +966,7 @@ object KeysConfigHelper {
      * 输入法读设置时（[com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read]）和 [loadConfig] 时跟着开关更新；
      * 是 Compose 状态，一变键盘上的角标就重画。
      */
-    private val cornerVariantState = mutableStateOf(CornerVariant.BOTH)
+    private val cornerVariantState = mutableStateOf(CornerVariant.NR_UP)
     internal var cornerVariant: CornerVariant
         get() = cornerVariantState.value
         set(value) { cornerVariantState.value = value }

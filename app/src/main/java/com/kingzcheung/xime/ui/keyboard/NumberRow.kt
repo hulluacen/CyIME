@@ -13,7 +13,7 @@ import androidx.compose.ui.unit.Dp
  * 「数字行」（设置 → 键盘布局 → 数字键盘，默认关）：26 键、14 键字母上方加一排，键和顺序在「按键符号 → 数字行」里改。
  * 键盘总高度不变，数字行比字母行矮一点（字母行的 [NUMBER_ROW_HEIGHT_WEIGHT]），字母键少缩一些。
  */
-internal const val NUMBER_ROW_HEIGHT_WEIGHT = 0.8f
+internal const val NUMBER_ROW_HEIGHT_WEIGHT = 0.85f
 
 /** 数字行占几排高：默认矮一点；开了「数字行和字母一样高」（#444，默认关）就是整排。 */
 internal fun numberRowHeightWeight(fullHeight: Boolean): Float = if (fullHeight) 1f else NUMBER_ROW_HEIGHT_WEIGHT
@@ -35,8 +35,10 @@ internal fun numberRowSpans(count: Int, splitAt: Int): List<Float> =
     if (splitAt !in 1 until count) List(count) { 1f }
     else List(count) { index -> if (index < splitAt) 1f / splitAt else 1f / (count - splitAt) }
 
-/** 电脑键盘上数字键按 Shift 出的符号；中英文都一样，不跟全角/半角。 */
-private val NUMBER_SHIFT_SYMBOLS = "1234567890".zip("!@#$%^&*()").associate { (digit, symbol) -> digit.toString() to symbol.toString() }
+/** 百度风格顶部数字行上滑符号：1~0 对应 ! @ # ¥ % …… — * ( ) */
+private val NUMBER_SHIFT_SYMBOLS = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
+    .zip(listOf("!", "@", "#", "¥", "%", "……", "—", "*", "(", ")"))
+    .toMap()
 
 /**
  * 数字行键上滑、下滑输入的符号：和电脑键帽一样，1 上是 !，……，0 上是 )（11-15 起不画在键上，见 [NumberKeyRow]）。跟着数字走，「按键符号 → 数字行」里改了顺序也不变；
@@ -86,15 +88,27 @@ internal fun NumberKeyRow(
             val shift = numberRowShiftSymbol(key)
             val commitShift: ((String) -> Unit)? = shift?.let { symbol -> { _: String -> onInput(symbol) } }
             val menu = KeyLongPressCatalog.digitMenu(key, index, keys.size)
+            val extraAscii = when (key) {
+                "4" -> "$"
+                "6" -> "^"
+                "7" -> "&"
+                else -> null
+            }
+            val longPressItems = menu?.items?.let { items ->
+                if (extraAscii != null && extraAscii !in items) listOf(extraAscii) + items else items
+            }
             SwipeableKeyButton(
                 text = key,
                 isTypingKey = key.singleOrNull()?.isDigit() == true,
                 onClick = { onInput(key) },
                 onSwipe = commitShift,
                 onSwipeDown = commitShift,
-                // 右上角小字标长按默认出的上标（他 12-14 数字行设计「看得见」）；跟「上方角标提示」开关走。
-                badgeText = menu?.anchor,
-                longPressItems = menu?.items,
+                // 对齐百度英文键盘数字行：顶部直接显示上滑符号（! @ # ¥ % …… — * ( )），不再显示上标数字。
+                swipeText = shift,
+                swipeUpKeyLabel = shift,
+                symbolInputText = shift,
+                badgeText = null,
+                longPressItems = longPressItems,
                 longPressCenterItems = menu?.centerItems.orEmpty(),
                 longPressFixedOrder = true,
                 longPressMenuFirst = menu != null,

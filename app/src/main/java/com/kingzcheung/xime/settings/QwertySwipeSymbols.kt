@@ -33,22 +33,38 @@ internal object QwertySwipeSymbols {
     private fun firstRow(vararg values: String) = rows[0].map(Char::toString).zip(values.toList()).toMap()
     val firstRowKeys: Set<String> = rows[0].map(Char::toString).toSet()
     private fun lowerRows(vararg values: String) = (rows[1] + rows[2]).map(Char::toString).zip(values.toList()).toMap()
-    // 开了「数字行」（用户 11-15：开数字行时 Q 到 P 这一排什么都没放）：数字已经在上面一排，第一排下方照旧是 ! @ # …
-    // （位置和不开数字行时一样），上方换成第二、三排没有的引号和 · + \ { } ?。第二、三排不变。
-    private val numberRowUp = firstRow("“", "”", "‘", "’", "·", "+", "\\", "{", "}", "?")
-    // 英文第二、三排已经有 ? \ + { }，第一排上方放弯引号、圆点、连接号、破折号和货币。
-    private val numberRowEnglishUp = firstRow("“", "”", "‘", "’", "•", "–", "—", "€", "£", "¥")
+    // 百度 26 键风格（带顶部数字行时）：
+    // 第一行 q~p: < > [ ] { } + - / =
+    // 第二行 a~l: 英文 : ; " ' ? ! _ ` ~  / 中文 ： ； “ ” ？ ！ — 、 ～
+    // 第三行 z~m: 全选 剪切 复制 粘贴 Home End 撤回（真正触发编辑动作而非上屏文字）
+    private val baiduNumberRowEnglish = preset(
+        "<", ">", "[", "]", "{", "}", "+", "-", "/", "=",
+        ":", ";", "\"", "'", "?", "!", "_", "`", "~",
+        "全选", "剪切", "复制", "粘贴", "Home", "End", "撤回")
+    private val baiduNumberRowChinese = preset(
+        "<", ">", "[", "]", "{", "}", "+", "-", "/", "=",
+        "：", "；", "“", "”", "？", "！", "—", "、", "～",
+        "全选", "剪切", "复制", "粘贴", "Home", "End", "撤回")
+    private val baiduEditActions = mapOf(
+        "全选" to com.kingzcheung.xime.keyboard.GestureAction.SELECT_ALL,
+        "剪切" to com.kingzcheung.xime.keyboard.GestureAction.CUT,
+        "复制" to com.kingzcheung.xime.keyboard.GestureAction.COPY,
+        "粘贴" to com.kingzcheung.xime.keyboard.GestureAction.PASTE,
+        "Home" to com.kingzcheung.xime.keyboard.GestureAction.LINE_START,
+        "End" to com.kingzcheung.xime.keyboard.GestureAction.LINE_END,
+        "撤回" to com.kingzcheung.xime.keyboard.GestureAction.UNDO,
+    )
+    // 开了「数字行」的默认上角标统一走百度对应符号布局。
+    private val numberRowUp = firstRow("<", ">", "[", "]", "{", "}", "+", "-", "/", "=")
+    private val numberRowEnglishUp = firstRow("<", ">", "[", "]", "{", "}", "+", "-", "/", "=")
     // 只显示一边角标时每个键只有一个符号：不开数字行时第一排是数字，第二、三排是 16 个最常用的标点
     // （中文这 16 个里有全角半角两种写法的默认跟随全角半角，见 followPreset）。
     private val digits = firstRow("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
     private val singleLower = lowerRows("@", "～", "…", "—", "（", "）", "【", "】", "“", "！", "？", "：", "；", "《", "》", "、")
     private val singleEnglishLower = lowerRows("@", "~", "…", "-", "(", ")", "[", "]", "\"", "!", "?", ":", ";", "<", ">", "/")
-    // 开数字行又只显示一边（用户 11-15 定稿）：数字在数字行上，第一排放日常常用、第二三排没有的符号，固定不跟随全角半角；
-    // 写代码的符号在看不见的那一边，照样能滑出。中文引号成对放在 Q W、E R，L 原来的 “ 换成 -，免得重复。
-    private val singleNumberRowFirst = firstRow("“", "”", "‘", "’", "·", "￥", "#", "%", "&", "*")
-    private val singleNumberRowLower = mapOf("l" to "-")
-    // 英文：撇号最常用放 Q，接着 # $ % & * + = \ _。
-    private val singleNumberRowEnglishFirst = firstRow("'", "#", "$", "%", "&", "*", "+", "=", "\\", "_")
+    private val singleNumberRowFirst = firstRow("<", ">", "[", "]", "{", "}", "+", "-", "/", "=")
+    private val singleNumberRowLower = emptyMap<String, String>()
+    private val singleNumberRowEnglishFirst = firstRow("<", ">", "[", "]", "{", "}", "+", "-", "/", "=")
     // 11-01 到 11-15 的数字行预设：升级时把旧的共用修改分到各套布局里，存着的这些格子算预设，不带过去（见 adoptVariants）。
     private val oldNumberRowUp = listOf(firstRow("「", "」", "『", "』", "℃", "←", "→", "√", "★", "?"),
         firstRow("「", "」", "『", "』", "℃", "←", "→", "√", "★", "※"), firstRow("", "", "", "", "", "", "", "", "", "?"))
@@ -60,13 +76,13 @@ internal object QwertySwipeSymbols {
 
     /** 只显示一边时，显示的那一边放的一套（每键一个符号）。 */
     private fun single(english: Boolean, numberRow: Boolean) =
-        (if (!numberRow) digits else if (english) singleNumberRowEnglishFirst else singleNumberRowFirst) +
-            (if (english) singleEnglishLower else singleLower) +
-            (if (numberRow && !english) singleNumberRowLower else emptyMap())
-    /** [variant] 这一套的上方预设。只显示下方的两套里，上方不显示但照样能滑出，沿用上下都显示时的上方。 */
+        if (numberRow) (if (english) baiduNumberRowEnglish else baiduNumberRowChinese)
+        else digits + (if (english) singleEnglishLower else singleLower)
+    /** [variant] 这一套的上方预设。开数字行时统一按百度对应符号键位排布。 */
     fun up(english: Boolean, variant: CornerVariant): Map<String, String> =
-        if (variant.showsUp && !variant.showsDown) single(english, variant.numberRow)
-        else (if (english) englishUp else up) + (if (!variant.numberRow) emptyMap() else if (english) numberRowEnglishUp else numberRowUp)
+        if (variant.numberRow) (if (english) baiduNumberRowEnglish else baiduNumberRowChinese)
+        else if (variant.showsUp && !variant.showsDown) single(english, false)
+        else (if (english) englishUp else up)
     /** [variant] 这一套的下方预设；不显示的一边同 [up]。开数字行时第一排下方照旧是 ! @ # …。 */
     fun down(english: Boolean, variant: CornerVariant): Map<String, String> =
         if (variant.showsDown && !variant.showsUp) single(english, variant.numberRow)
@@ -342,6 +358,15 @@ internal object QwertySwipeSymbols {
             val override = overrides["$direction.$key"]
             if (override == null && configured != null) return configured
             val stored = override ?: preset
+            val editAction = if (override == null) baiduEditActions[stored] else null
+            if (editAction != null) {
+                return GestureDef(
+                    label = stored,
+                    value = editAction.value,
+                    display = DisplayMode.BOTH,
+                    action = editAction,
+                )
+            }
             val value = if (fullWidth != null && "$direction.$key" in follows) width(stored, fullWidth) else stored
             return GestureDef(label = value, value = value,
                 display = if (direction == "up") original?.swipeUp?.display ?: DisplayMode.BOTH else DisplayMode.BOTH,

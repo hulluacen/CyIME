@@ -262,10 +262,25 @@ class T9BaiduLayoutKeysTest {
         }
         rule.waitForIdle()
 
-        // Capture English 26-key screenshot with continuous-mode indicator bar visible
+        // Capture English 26-key screenshot with Baidu number row & top-only symbols
         System.getenv("CYIME_EN_V2_SHOT")?.takeIf { it.isNotBlank() }?.let { path ->
             captureNode("en-root", path)
         }
+
+        // Verify Baidu-style top number row and aligned 26-key English swipe-up symbols/actions
+        rule.onNodeWithTag("number-row").assertExists()
+        assertEquals("<", KeysConfigHelper.getSwipeUpLabel("q", true))
+        assertEquals("=", KeysConfigHelper.getSwipeUpLabel("p", true))
+        assertEquals(":", KeysConfigHelper.getSwipeUpLabel("a", true))
+        assertEquals("~", KeysConfigHelper.getSwipeUpLabel("l", true))
+        assertEquals("全选", KeysConfigHelper.getSwipeUpLabel("z", true))
+        assertEquals(GestureAction.SELECT_ALL, KeysConfigHelper.getSwipeUpAction("z", true))
+        assertEquals(GestureAction.CUT, KeysConfigHelper.getSwipeUpAction("x", true))
+        assertEquals(GestureAction.COPY, KeysConfigHelper.getSwipeUpAction("c", true))
+        assertEquals(GestureAction.PASTE, KeysConfigHelper.getSwipeUpAction("v", true))
+        assertEquals(GestureAction.LINE_START, KeysConfigHelper.getSwipeUpAction("b", true))
+        assertEquals(GestureAction.LINE_END, KeysConfigHelper.getSwipeUpAction("n", true))
+        assertEquals(GestureAction.UNDO, KeysConfigHelper.getSwipeUpAction("m", true))
 
         // Verify 7-key bottom row order in English 26-key
         val xSymbol = rule.onNodeWithTag("mode-slot-1").getUnclippedBoundsInRoot().left.value
@@ -455,7 +470,7 @@ class T9BaiduLayoutKeysTest {
         AppFonts.initialize(app)
 
         var returnClicks = 0
-        var clearClicks = 0
+        var filterClicks = 0
         rule.setContent {
             val palette = resolveKeyboardPalette("soft_blue", dark = false)
             CompositionLocalProvider(
@@ -472,22 +487,25 @@ class T9BaiduLayoutKeysTest {
                         CandidatePage(
                             state = CandidatePageState(
                                 candidates = listOf(
-                                    CandidateEntry("利空", globalIndex = 4),
-                                    CandidateEntry("基隆", globalIndex = 5),
-                                    CandidateEntry("鸡笼", globalIndex = 6),
-                                    CandidateEntry("集控", globalIndex = 7),
-                                    CandidateEntry("祭孔", globalIndex = 8),
-                                    CandidateEntry("集拢", globalIndex = 9),
-                                    CandidateEntry("吉隆沟", globalIndex = 10),
-                                    CandidateEntry("基隆河", globalIndex = 11),
-                                    CandidateEntry("级控", globalIndex = 12),
-                                    CandidateEntry("里", globalIndex = 13),
-                                    CandidateEntry("李", globalIndex = 14),
-                                    CandidateEntry("理", globalIndex = 15),
-                                    CandidateEntry("力", globalIndex = 16),
+                                    CandidateEntry("打字", globalIndex = 0),
+                                    CandidateEntry("大姨", globalIndex = 1),
+                                    CandidateEntry("大一", globalIndex = 2),
+                                    CandidateEntry("搭子", globalIndex = 3),
+                                    CandidateEntry("大衣", globalIndex = 4),
+                                    CandidateEntry("大意", globalIndex = 5),
+                                    CandidateEntry("答疑", globalIndex = 6),
+                                    CandidateEntry("大专", globalIndex = 7),
+                                    CandidateEntry("大致", globalIndex = 8),
+                                    CandidateEntry("大战", globalIndex = 9),
+                                    CandidateEntry("打着", globalIndex = 10),
+                                    CandidateEntry("打针", globalIndex = 11),
+                                    CandidateEntry("法医", globalIndex = 12),
+                                    CandidateEntry("法子", globalIndex = 13),
+                                    CandidateEntry("大戏", globalIndex = 14),
+                                    CandidateEntry("法治", globalIndex = 15),
                                 ),
-                                railPinyinOptions = listOf("ji", "li", "j", "k"),
-                                railSelectedPinyinIndex = 1,
+                                railPinyinOptions = listOf("da", "fa", "d", "e", "f"),
+                                railSelectedPinyinIndex = 0,
                                 railAccentColor = palette.accent,
                                 backgroundColor = palette.background,
                                 textColor = palette.text,
@@ -496,8 +514,7 @@ class T9BaiduLayoutKeysTest {
                             ),
                             callbacks = CandidatePageCallbacks(
                                 onCandidateSelect = {},
-                                onToggleSingleCharFilter = {},
-                                onClearComposition = { clearClicks++ },
+                                onToggleSingleCharFilter = { filterClicks++ },
                                 onReturn = { returnClicks++ },
                             ),
                         )
@@ -511,17 +528,19 @@ class T9BaiduLayoutKeysTest {
             captureNode("cand-page-root", path)
         }
 
-        rule.onNodeWithTag("expanded-return-key").assertExists()
-        rule.onNodeWithTag("expanded-reset-key").assertExists()
+        rule.onNodeWithTag("candidate-bottom-bar").assertExists()
+        rule.onNodeWithTag("candidate-right-rail").assertDoesNotExist()
+        rule.onNodeWithTag("expanded-filter-key").assertExists()
+        rule.onNodeWithTag("expanded-page-previous").assertExists()
+        rule.onNodeWithTag("expanded-page-next").assertExists()
         rule.onNodeWithTag("expanded-delete-key").assertExists()
-        rule.onNodeWithTag("expanded-page-previous").assertDoesNotExist()
-        rule.onNodeWithTag("expanded-page-next").assertDoesNotExist()
+        rule.onNodeWithTag("expanded-return-key").assertExists()
         rule.onNodeWithTag("expanded-enter-key").assertDoesNotExist()
 
         rule.onNodeWithTag("expanded-return-key").performClick()
-        rule.onNodeWithTag("expanded-reset-key").performClick()
+        rule.onNodeWithTag("expanded-filter-key").performClick()
         rule.waitForIdle()
         assertEquals(1, returnClicks)
-        assertEquals(1, clearClicks)
+        assertEquals(1, filterClicks)
     }
 }

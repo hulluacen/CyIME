@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
@@ -215,33 +216,9 @@ fun CandidatePage(
     pageScrollEvents: Flow<Int>? = null,
     onHapticFeedback: (() -> Unit)? = null,
 ) {
-    val qwerty = state.qwertyGeometry
-    if (!state.matchT9Geometry && qwerty == null) {
-        CandidatePageContent(state, callbacks, modifier, pageScrollEvents, onHapticFeedback)
-        return
-    }
-    val spacing = com.kingzcheung.xime.settings.KeysConfigHelper.getKeyboardKeyConfig()
-        .spacingFor(if (qwerty != null) "qwerty" else "t9")
-    Column(modifier.fillMaxSize().keyboardPanelBackground(state.backgroundColor)) {
-        KeyboardKeySpacingScope(Modifier.weight(1f).fillMaxWidth(), columns = qwerty?.columns ?: (5f * 3f / 3.4f),
-            widthFraction = qwerty?.widthFraction ?: 1f,
-            policy = if (qwerty != null) KeyVisualPolicy.Qwerty else KeyVisualPolicy.T9,
-            allowShrink = state.floating, applyGutter = true,
-            growthSpacing = spacing,
-            // 和身后的键盘同一网格：分体时键盘不加宽，这里也不加宽。
-            widenKeys = LocalKeyboardInputPreferences.current.wideKeys && qwerty?.split != true) { body ->
-            CompositionLocalProvider(LocalKeyVisualPadding provides PaddingValues(
-                horizontal = spacing.first?.dp ?: 2.dp, vertical = spacing.second?.dp ?: 2.dp)) {
-                // 底色已由外层这一列画过（或开玻璃时沿用键盘底色），里面不再叠一层：
-                // 叠两层时玻璃中间厚、上面候选栏和两侧薄，像单独一条模糊条（用户 11-03）。
-                CandidatePageContent(state.copy(bottomPaddingDp = 0), callbacks,
-                    body.padding(start = (qwerty?.innerInsetDp ?: 0f).dp,
-                        end = (qwerty?.innerInsetDp ?: 0f).dp, bottom = KeyboardGridBottomMargin), pageScrollEvents, onHapticFeedback,
-                    paintBackground = false)
-            }
-        }
-        Spacer(Modifier.height(state.bottomPaddingDp.dp))
-    }
+    // 百度风格全宽展开选词面板：不再套用外层键帽 padding 或右栏挤压宽度，
+    // 整块面板分为「左音节栏 + 宽阔大格子选字网格 + 底部全宽操作栏（单字/全部、▲、▼、退格、返回）」。
+    CandidatePageContent(state, callbacks, modifier, pageScrollEvents, onHapticFeedback, paintBackground = true)
 }
 
 @Composable
@@ -254,20 +231,19 @@ private fun CandidatePageContent(
     paintBackground: Boolean = true,
 ) {
     val configuration = LocalConfiguration.current
-    // 展开页候选字号适度收紧（0.88 倍），提升每行可展示词数，扫视更规整紧凑。
-    val candidateTextSize = (rememberCandidateTextSize() * LocalCandidateBarScale.current * 0.88f)
-        .roundToInt().coerceIn(14, 20)
+    // 与顶部候选栏保持 1:1 统一大字号（不再缩小或压上限），彻底消除「上大下小」割裂感。
+    val candidateTextSize = (rememberCandidateTextSize() * LocalCandidateBarScale.current)
+        .roundToInt().coerceIn(CANDIDATE_TEXT_SIZE_MIN_SP, CANDIDATE_TEXT_SIZE_MAX_SP)
     val isLandscape =
         configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-    val leftRailWidth = if (isLandscape) 48.dp else 40.dp
-    val rightRailWidth = if (isLandscape) 40.dp else 46.dp
     val keyBg = if (state.keyBackgroundColor == Color.Unspecified)
-        state.textColor.copy(alpha = 0.12f) else state.keyBackgroundColor
-    val dividerColor = state.textColor.copy(alpha = 0.12f)
+        state.textColor.copy(alpha = 0.10f) else state.keyBackgroundColor
+    val gridLineColor = state.textColor.copy(alpha = 0.16f)
     val railSymbols = state.railSymbols ?: QUICK_SYMBOLS
     // 九键输入/选择态：左栏显示音节拼音候选（与键盘左栏同源同点击）；空闲态回落符号列表
     val railItems = state.railPinyinOptions.ifEmpty { railSymbols }
     val isPinyinRail = state.railPinyinOptions.isNotEmpty()
+    val showLeftRail = railItems.isNotEmpty()
     // 中间候选区滚动；翻页 = 滚动一屏
     val listState = remember { LazyListState() }
     LaunchedEffect(state.engineRevision, state.singleCharFilter, state.strokeCode) {
@@ -294,146 +270,59 @@ private fun CandidatePageContent(
             glass.normalized().backgroundOpacity) else null
     }
     val surface = modifier.fillMaxSize()
+    val bottomBarHeight = if (isLandscape) 40.dp else 46.dp
+    // 百度风格大高格子：按字号自适应 52~64dp 行高，一屏舒展展示 3.5~4 行，告别拥挤感。
+    val candidateRowMinHeight = (candidateTextSize * 2.65f).coerceIn(52f, 64f).dp
+    val bottomBarBg = LocalFunctionKeyColors.current?.background ?: keyBg
+    val bottomBarFg = LocalFunctionKeyColors.current?.foreground ?: state.textColor
+
     Column((if (paintBackground) surface.keyboardPanelBackground(state.backgroundColor) else surface).glassTextHalo(halo)) {
+        // 顶部分隔细线，清晰衔接候选栏与下方大格子网格
+        Box(Modifier.fillMaxWidth().height(0.75.dp).background(gridLineColor))
+
+        // ── 上半主体：左音节栏（约 16% 宽）+ 右侧全宽大格子候选网格（约 84% 宽，无右栏挤压）──
         BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            val t9 = state.matchT9Geometry
-            val qwerty = state.qwertyGeometry
-            val matchKeyboard = t9 || qwerty != null
-            val compactRail = matchKeyboard || isLandscape || maxHeight < 226.dp
-            val leftWidth = qwerty?.let { maxWidth * it.modeFraction }
-                ?: if (t9) maxWidth * (NineGridFrame.SIDE / 5f) else leftRailWidth
-            val deleteWidth = qwerty?.deleteWidth(maxWidth.value)?.dp
-            val enterWidth = qwerty?.let { maxWidth * it.enterFraction }
-            val rightWidth = qwerty?.let {
-                maxOf(maxWidth * it.enterFraction, it.deleteWidth(maxWidth.value).dp + it.deleteEndInsetDp.dp)
-            } ?: if (t9) maxWidth * (NineGridFrame.ACTION / 5f) else rightRailWidth
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = if (matchKeyboard) 0.dp else 8.dp)
-            ) {
-                // ── 左栏：九键为音节拼音候选（输入/选择态）或 side_symbols（空闲态，
-                // 连体键——首尾圆角、中间直角，对齐数字键盘左栏）+ 候选/单字切换（下）。
-                // 条目 ≤4 均分填满；>4 最多显示 4 条、LazyColumn 滚动（对齐九键左栏）──
-                if (matchKeyboard) {
-                    // 九键同音换字时没有可切换的拼音、符号或单字筛选，候选区用满左侧空位。
-                    if (!t9 || railItems.isNotEmpty() || callbacks.onToggleSingleCharFilter != null) {
-                        SizedExpandedLeftRail(state, callbacks, railItems, keyBg,
-                            Modifier.width(leftWidth).fillMaxHeight().testTag("candidate-left-rail"))
-                    }
-                } else {
-                Column(
-                    modifier = Modifier.fillMaxHeight()
-                        .width(leftRailWidth)
-                        .testTag("candidate-left-rail")
-                        .padding(vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    var railListHeightPx by remember { mutableIntStateOf(0) }
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(3f)
-                            .testTag("expanded-pinyin-options")
-                            .onSizeChanged { railListHeightPx = it.height }
-                    ) {
-                        if (railItems.size <= 4) {
-                            railItems.forEachIndexed { index, item ->
-                                CandidateRailSymbolKey(
-                                    text = item,
-                                    onClick = {
-                                        onHapticFeedback?.invoke()
-                                        if (isPinyinRail) callbacks.onRailPinyinSelect?.invoke(index)
-                                        else callbacks.onCommitText?.invoke(item)
-                                    },
-                                    keyBg = keyBg,
-                                    textColor = state.textColor,
-                                    modifier = Modifier.weight(1f),
-                                    isFirst = index == 0,
-                                    isLast = index == railItems.lastIndex,
-                                    isSelected = isPinyinRail && index == state.railSelectedPinyinIndex,
-                                    accentColor = state.railAccentColor,
-                                    isPinyin = isPinyinRail,
-                                    approximate = isPinyinRail && state.railPinyinNear.getOrNull(index) == true,
-                                    fitTo = if (isPinyinRail) railItems else emptyList(),
-                                )
-                            }
-                        } else {
-                            // 每条高 = 列表区高/4（视口恰好显示 4 条），超出滚动查看
-                            val itemHeightDp = with(LocalDensity.current) {
-                                (railListHeightPx / 4).coerceAtLeast(1).toDp()
-                            }
-                            LazyColumn(modifier = Modifier.fillMaxSize(),
-                                state = remember(railItems, state.railSyllableStart) { LazyListState() }) {
-                                itemsIndexed(railItems, key = { index, item ->
-                                    "$isPinyinRail:${state.railSyllableStart}:$index:$item"
-                                }) { index, item ->
-                                    CandidateRailSymbolKey(
-                                        text = item,
-                                        onClick = {
-                                            onHapticFeedback?.invoke()
-                                            if (isPinyinRail) callbacks.onRailPinyinSelect?.invoke(index)
-                                            else callbacks.onCommitText?.invoke(item)
-                                        },
-                                        keyBg = keyBg,
-                                        textColor = state.textColor,
-                                        modifier = Modifier.height(itemHeightDp),
-                                        isFirst = index == 0,
-                                        isLast = index == railItems.lastIndex,
-                                        isSelected = isPinyinRail && index == state.railSelectedPinyinIndex,
-                                        accentColor = state.railAccentColor,
-                                        isPinyin = isPinyinRail,
-                                        approximate = isPinyinRail && state.railPinyinNear.getOrNull(index) == true,
-                                        fitTo = if (isPinyinRail) railItems else emptyList(),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    if (callbacks.onToggleSingleCharFilter == null) Spacer(Modifier.weight(1f)) else RailKey(
-                        onClick = callbacks.onToggleSingleCharFilter,
-                        keyBg = if (state.singleCharFilter) state.textColor.copy(alpha = 0.28f) else keyBg,
+            val leftWidth = (maxWidth * if (isLandscape) 0.13f else 0.16f).coerceIn(52.dp, 72.dp)
+            Row(modifier = Modifier.fillMaxSize()) {
+                if (showLeftRail) {
+                    BaiduExpandedLeftRail(
+                        items = railItems,
+                        isPinyin = isPinyinRail,
+                        selectedIndex = state.railSelectedPinyinIndex,
+                        approximateFlags = state.railPinyinNear,
+                        syllableStart = state.railSyllableStart,
+                        accentColor = state.railAccentColor,
                         textColor = state.textColor,
-                        opacityScale = if (state.singleCharFilter) 0.28f else 1f,
-                        modifier = Modifier.weight(1f).testTag("expanded-filter-key")
-                    ) {
-                        // 写的是点了以后去哪（用户 10-23）：平时「单字」，筛选中（高亮底色）「候选」回到全部
-                        Text(
-                            text = if (state.singleCharFilter) "候选" else "单字",
-                            color = state.textColor,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Normal,
-                            maxLines = 1
-                        )
-                    }
+                        dividerColor = gridLineColor,
+                        onSelect = { index, item ->
+                            onHapticFeedback?.invoke()
+                            if (isPinyinRail) callbacks.onRailPinyinSelect?.invoke(index)
+                            else callbacks.onCommitText?.invoke(item)
+                        },
+                        modifier = Modifier
+                            .width(leftWidth)
+                            .fillMaxHeight()
+                            .testTag("candidate-left-rail")
+                    )
+                    // 左右分界全高竖线
+                    Box(Modifier.fillMaxHeight().width(1.dp).background(gridLineColor))
                 }
 
-                Spacer(modifier = Modifier.width(6.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .width(1.dp)
-                        .background(dividerColor)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-
-                }
-                // ── 中间：候选行分组列表（LazyColumn 只渲染可见行，仅纵向滚动，不挂左右横滑手势）──
+                // ── 主选字区：大字号、大格子、完整横竖网格线 ──
                 BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
                     val showComments = candidateCommentsVisible(maxWidth.value, LocalDensity.current.fontScale,
                         candidateTextSize.toFloat(), rememberCandidateCommentsAllowed())
+                    // 预留更宽松的词间留白（相当于 2 字词每行约 4 个、3~4 字词每行 2~3 个，对齐百度大格观感）
                     val rowWidthUnits = with(LocalDensity.current) {
-                        ExpandedCandidatePager.rowWidthUnits(maxWidth.toPx(), density * fontScale * candidateTextSize / 18f)
+                        ExpandedCandidatePager.rowWidthUnits(maxWidth.toPx(), density * fontScale * candidateTextSize / 13.5f)
                     }
                     val candidateRows = remember(state.candidates, rowWidthUnits, showComments) {
-                        // Only layout measurements omit annotations; selection keeps the original entry.
                         val all = state.candidates.map { RimeCandidate(it.text, if (showComments) it.comment else "") }
                         ExpandedCandidatePager.flowRows(all.indices.toList(), all, rowWidthUnits)
                             .map { row -> row.map { state.candidates[it] } }
                     }
                     if (state.singleCharFilter && callbacks.onMoreSingleCharacters != null) {
                         val requestMore by rememberUpdatedState(callbacks.onMoreSingleCharacters)
-                        // 一批候选只请求一次；只在显示「单字」时观察滚动，平时不预取。
                         LaunchedEffect(state.engineRevision, state.singleCharacterSourceSize, candidateRows.size) {
                             snapshotFlow {
                                 val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
@@ -442,205 +331,375 @@ private fun CandidatePageContent(
                             requestMore()
                         }
                     }
-                    val hasStrokeRow = state.onStroke != null
                     Column(Modifier.fillMaxSize()) {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxWidth()
-                            .weight(if (hasStrokeRow && (matchKeyboard || compactRail)) 3f else 1f)
-                            .onSizeChanged { viewportHeightPx = it.height }
-                            .gamepadScrollRegion(listState, horizontal = false)
-                            .testTag("expanded-candidates"),
-                        state = listState,
-                        flingBehavior = rememberCandidateFlingBehavior(),
-                        contentPadding = PaddingValues(vertical = 6.dp)
-                    ) {
-                        if (candidateRows.isEmpty() && (state.strokeCode.isNotEmpty() || state.auxCodeActive) && !state.barHasCandidates) {
-                            item(contentType = "strokeEmpty") {
-                                Text("没有匹配的候选，按退格可删去筛选条件",
-                                    color = state.textColor.copy(alpha = 0.6f), fontSize = 13.sp,
-                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp).testTag("stroke-filter-empty"))
-                            }
-                        }
-                        itemsIndexed(
-                            candidateRows,
-                            // Reflow changes row membership; do not reuse a cached row by its first word alone.
-                            key = { _, row -> row.joinToString(",") { it.globalIndex.toString() } },
-                            contentType = { _, _ -> "candidateRow" }
-                        ) { rowIndex, row ->
-                            // 估算只负责惰性分组；最终按真实文字宽度分配空间，配合细横线形成清爽规整的词表网格。
-                            Column(Modifier.fillMaxWidth()) {
-                                FlexRow(Modifier.fillMaxWidth(), horizontalSpacing = 4.dp, verticalSpacing = 0.dp) {
-                                    row.forEachIndexed { colIndex, entry ->
-                                        if (colIndex > 0) FlexRowDivider(dividerColor)
-                                        CandidatePageItem(
-                                            entry = entry,
-                                            textSizeSp = candidateTextSize,
-                                            showComment = showComments,
-                                            onClick = { callbacks.onCandidateSelect(entry) },
-                                            onLongClick = { callbacks.onCandidateLongPress?.invoke(entry) },
-                                            textColor = state.textColor,
-                                            modifier = Modifier.testTag("expanded-candidate:${entry.globalIndex}")
-                                        )
-                                    }
+                        LazyColumn(
+                            modifier = Modifier.fillMaxWidth()
+                                .weight(1f)
+                                .onSizeChanged { viewportHeightPx = it.height }
+                                .gamepadScrollRegion(listState, horizontal = false)
+                                .testTag("expanded-candidates"),
+                            state = listState,
+                            flingBehavior = rememberCandidateFlingBehavior(),
+                            contentPadding = PaddingValues(vertical = 0.dp)
+                        ) {
+                            if (candidateRows.isEmpty() && (state.strokeCode.isNotEmpty() || state.auxCodeActive) && !state.barHasCandidates) {
+                                item(contentType = "strokeEmpty") {
+                                    Text("没有匹配的候选，按退格可删去筛选条件",
+                                        color = state.textColor.copy(alpha = 0.6f), fontSize = 14.sp,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 16.dp).testTag("stroke-filter-empty"))
                                 }
-                                if (rowIndex < candidateRows.lastIndex) {
+                            }
+                            itemsIndexed(
+                                candidateRows,
+                                key = { _, row -> row.joinToString(",") { it.globalIndex.toString() } },
+                                contentType = { _, _ -> "candidateRow" }
+                            ) { _, row ->
+                                Column(Modifier.fillMaxWidth()) {
+                                    FlexRow(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalSpacing = 0.dp,
+                                        verticalSpacing = 0.dp,
+                                        minRowHeight = candidateRowMinHeight,
+                                        fullHeightDividers = true,
+                                    ) {
+                                        row.forEachIndexed { colIndex, entry ->
+                                            if (colIndex > 0) FlexRowDivider(gridLineColor)
+                                            CandidatePageItem(
+                                                entry = entry,
+                                                textSizeSp = candidateTextSize,
+                                                showComment = showComments,
+                                                onClick = { callbacks.onCandidateSelect(entry) },
+                                                onLongClick = { callbacks.onCandidateLongPress?.invoke(entry) },
+                                                textColor = state.textColor,
+                                                minHeight = candidateRowMinHeight,
+                                                modifier = Modifier.testTag("expanded-candidate:${entry.globalIndex}")
+                                            )
+                                        }
+                                    }
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .height(0.5.dp)
-                                            .background(dividerColor.copy(alpha = 0.45f))
+                                            .height(0.75.dp)
+                                            .background(gridLineColor)
                                     )
                                 }
                             }
-                        }
 
-                        if (state.associationCandidates.isNotEmpty()) {
-                            // 联想可能先于首批拼音候选到达。它是页脚，不能让列表跟着它移到末尾。
-                            item(contentType = "associations") {
-                                Column(modifier = Modifier.fillMaxWidth()) {
-                                    // 分隔线只隔开上面的打字候选；纯联想（上屏后展开）时上面没东西，不画这条线。
-                                    if (candidateRows.isNotEmpty()) {
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(1.dp)
-                                                .background(dividerColor)
-                                                .testTag("expanded-association-divider")
-                                        )
-                                    }
-                                    FlexRow(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalSpacing = 6.dp,
-                                        verticalSpacing = 6.dp
-                                    ) {
-                                        state.associationCandidates.forEachIndexed { index, candidate ->
-                                            if (index > 0) FlexRowDivider(dividerColor)
-                                            androidx.compose.runtime.key(index, candidate) {
-                                                CandidatePageItem(
-                                                    entry = CandidateEntry(text = candidate),
-                                                    textSizeSp = candidateTextSize,
-                                                    onClick = { callbacks.onAssociationSelect?.invoke(index) },
-                                                    textColor = state.textColor
-                                                )
+                            if (state.associationCandidates.isNotEmpty()) {
+                                item(contentType = "associations") {
+                                    Column(modifier = Modifier.fillMaxWidth()) {
+                                        if (candidateRows.isNotEmpty()) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(1.dp)
+                                                    .background(gridLineColor)
+                                                    .testTag("expanded-association-divider")
+                                            )
+                                        }
+                                        FlexRow(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalSpacing = 0.dp,
+                                            verticalSpacing = 0.dp,
+                                            minRowHeight = candidateRowMinHeight,
+                                            fullHeightDividers = true,
+                                        ) {
+                                            state.associationCandidates.forEachIndexed { index, candidate ->
+                                                if (index > 0) FlexRowDivider(gridLineColor)
+                                                androidx.compose.runtime.key(index, candidate) {
+                                                    CandidatePageItem(
+                                                        entry = CandidateEntry(text = candidate),
+                                                        textSizeSp = candidateTextSize,
+                                                        onClick = { callbacks.onAssociationSelect?.invoke(index) },
+                                                        textColor = state.textColor,
+                                                        minHeight = candidateRowMinHeight,
+                                                    )
+                                                }
                                             }
                                         }
                                     }
                                 }
                             }
                         }
-                    }
-                    state.onStroke?.let { onStroke ->
-                        StrokeFilterRow(
-                            onStroke = onStroke,
-                            fromFirst = state.strokeFilterFromFirst,
-                            onToggleMode = state.onToggleStrokeFilterMode,
-                            accentColor = if (state.railAccentColor != Color.Unspecified) state.railAccentColor else state.textColor,
-                            keyBg = keyBg,
-                            textColor = state.textColor,
-                            matchKeyboard = matchKeyboard,
-                            modifier = when {
-                                matchKeyboard -> Modifier.fillMaxWidth().weight(1f)
-                                compactRail -> Modifier.fillMaxWidth().weight(1f).padding(top = 4.dp, bottom = 6.dp)
-                                else -> Modifier.fillMaxWidth().height(STROKE_FILTER_ROW_HEIGHT).padding(bottom = 6.dp)
-                            },
-                        )
-                    }
-                    }
-
-                }
-
-                Spacer(modifier = Modifier.width(if (matchKeyboard) 0.dp else 8.dp))
-
-                // ── 右栏：退格 / 重输(纯图标) / 返回(占下方两格，与符号页和数字键盘完全统一) ──
-                // 去掉与顶部收起箭头撞脸的上下翻页箭头，列表直接上下滑动浏览，右下角「返回」一键退回主键盘。
-                Column(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .width(rightWidth)
-                        .testTag("candidate-right-rail")
-                        .padding(vertical = if (matchKeyboard) 0.dp else 6.dp),
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = if (matchKeyboard) Arrangement.spacedBy(0.dp) else if (compactRail) Arrangement.spacedBy(4.dp)
-                        else Arrangement.spacedBy(8.dp, Alignment.CenterVertically)
-                ) {
-                    val railKeyModifier = if (compactRail) Modifier.weight(1f) else Modifier.weight(1f).fillMaxWidth()
-                    val returnKeyModifier = if (compactRail) Modifier.weight(2f) else Modifier.weight(1.5f).fillMaxWidth()
-                    val returnAction = callbacks.onReturn ?: callbacks.onCollapse ?: callbacks.onEnter
-                    CompositionLocalProvider(
-                        LocalKeyCornerRadius provides if (matchKeyboard) LocalKeyCornerRadius.current else KeyShapes.current.radius(14.dp),
-                        LocalKeyVisualPadding provides if (matchKeyboard) LocalKeyVisualPadding.current else PaddingValues(0.dp),
-                        LocalKeyboardKeyVisualMetrics provides if (matchKeyboard) LocalKeyboardKeyVisualMetrics.current else KeyVisualMetrics.Unspecified,
-                        LocalKeyboardKeyContentScale provides if (matchKeyboard) LocalKeyboardKeyContentScale.current else 1f,
-                    ) {
-                        val parentDeleteDrag = LocalDeleteDrag.current
-                        val clearStrokes = callbacks.onClearStrokeFilter
-                        val deleteDrag = if (clearStrokes != null) ({ strokeFilterDeleteDrag(clearStrokes) }) else parentDeleteDrag
-                        CompositionLocalProvider(LocalDeleteDrag provides deleteDrag) {
-                        SwipeableIconKeyButton(
-                            icon = rememberVectorPainter(Icons.AutoMirrored.Filled.Backspace),
-                            onClick = { callbacks.onDelete?.invoke() },
-                            onLongClick = callbacks.onDelete,
-                            onPress = { callbacks.onKeyPressDown?.invoke("delete") },
-                            onRelease = { callbacks.onKeyRelease?.invoke("delete") },
-                            onSwipe = clearStrokes ?: callbacks.onClearComposition,
-                            onSwipeUp = clearStrokes ?: callbacks.onClear,
-                            onSwipeDown = clearStrokes ?: callbacks.onUndoClear,
-                            distanceDelete = true,
-                            followSymbolSwipeDirection = true,
-                            upFeedback = KeyFlickFeedback.DELETE,
-                            swipeUpLabel = if (clearStrokes != null) "清除笔画" else "清空",
-                            downFeedback = if (clearStrokes != null) KeyFlickFeedback.DELETE else KeyFlickFeedback.UNDO,
-                            swipeDownLabel = if (clearStrokes != null) "清除笔画" else "撤回",
-                            backgroundColor = LocalFunctionKeyColors.current?.background ?: keyBg,
-                            iconColor = LocalFunctionKeyColors.current?.foreground ?: state.textColor,
-                            modifier = railKeyModifier.then(if (deleteWidth != null) Modifier.width(deleteWidth)
-                                .offset(x = -(qwerty?.deleteEndInsetDp ?: 0f).dp) else Modifier)
-                                .semantics { contentDescription = "退格" }
-                                .testTag("expanded-delete-key"),
-                            shadowEnabled = false,
-                            visualPadding = if (matchKeyboard) null else PaddingValues(0.dp),
-                        )
+                        state.onStroke?.let { onStroke ->
+                            StrokeFilterRow(
+                                onStroke = onStroke,
+                                fromFirst = state.strokeFilterFromFirst,
+                                onToggleMode = state.onToggleStrokeFilterMode,
+                                accentColor = if (state.railAccentColor != Color.Unspecified) state.railAccentColor else state.textColor,
+                                keyBg = keyBg,
+                                textColor = state.textColor,
+                                matchKeyboard = false,
+                                modifier = Modifier.fillMaxWidth().height(STROKE_FILTER_ROW_HEIGHT).padding(horizontal = 6.dp, vertical = 4.dp),
+                            )
                         }
-                        SwipeableIconKeyButton(
-                            icon = rememberVectorPainter(Icons.Default.Refresh),
-                            onClick = {
-                                onHapticFeedback?.invoke()
-                                (clearStrokes ?: callbacks.onClearComposition)?.invoke()
-                            },
-                            onPress = { callbacks.onKeyPressDown?.invoke("clear") },
-                            onRelease = { callbacks.onKeyRelease?.invoke("clear") },
-                            backgroundColor = LocalFunctionKeyColors.current?.background ?: keyBg,
-                            iconColor = LocalFunctionKeyColors.current?.foreground ?: state.textColor,
-                            modifier = railKeyModifier
-                                .semantics { contentDescription = "重输" }
-                                .testTag("expanded-reset-key"),
-                            shadowEnabled = false,
-                            visualPadding = if (matchKeyboard) null else PaddingValues(0.dp),
-                        )
-                        KeyButton(
-                            text = "返回",
-                            onClick = {
-                                onHapticFeedback?.invoke()
-                                returnAction?.invoke()
-                            },
-                            backgroundColor = LocalFunctionKeyColors.current?.background ?: keyBg,
-                            textColor = LocalFunctionKeyColors.current?.foreground ?: state.textColor,
-                            modifier = returnKeyModifier.then(if (enterWidth != null) Modifier.width(enterWidth) else Modifier)
-                                .fillMaxHeight()
-                                .semantics { contentDescription = "返回" }
-                                .testTag("expanded-return-key"),
-                            onPress = { callbacks.onKeyPressDown?.invoke("back") },
-                            shadowEnabled = false,
-                            fontSize = 15.sp,
-                        )
                     }
                 }
             }
+        }
 
+        // ── 底部操作栏（对齐百度输入法：单字/全部 | ▲ | ▼ | ⌫ | 返回）──
+        val returnAction = callbacks.onReturn ?: callbacks.onCollapse ?: callbacks.onEnter
+        val canScrollUp = listState.canScrollBackward
+        val canScrollDown = listState.canScrollForward
+        val clearStrokes = callbacks.onClearStrokeFilter
+        val parentDeleteDrag = LocalDeleteDrag.current
+        val deleteDrag = if (clearStrokes != null) ({ strokeFilterDeleteDrag(clearStrokes) }) else parentDeleteDrag
+
+        Box(Modifier.fillMaxWidth().height(0.75.dp).background(gridLineColor))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(bottomBarHeight)
+                .background(frostedKeyColor(bottomBarBg, bottomBarFg, LocalKeyboardInputPreferences.current.frostedGlass))
+                .testTag("candidate-bottom-bar"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // 1. 单字/全部 切换（对齐百度：高亮当前激活的一侧）
+            if (callbacks.onToggleSingleCharFilter != null) {
+                val accent = if (state.railAccentColor != Color.Unspecified) state.railAccentColor else bottomBarFg
+                BaiduBottomBarButton(
+                    onClick = {
+                        onHapticFeedback?.invoke()
+                        callbacks.onToggleSingleCharFilter.invoke()
+                    },
+                    textColor = bottomBarFg,
+                    modifier = Modifier.weight(1.45f).fillMaxHeight().testTag("expanded-filter-key"),
+                ) {
+                    val filterLabel = buildAnnotatedString {
+                        withStyle(
+                            SpanStyle(
+                                color = if (state.singleCharFilter) accent else bottomBarFg.copy(alpha = 0.45f),
+                                fontWeight = if (state.singleCharFilter) FontWeight.SemiBold else FontWeight.Normal,
+                                fontSize = 15.sp,
+                            )
+                        ) { append("单字") }
+                        withStyle(
+                            SpanStyle(
+                                color = bottomBarFg.copy(alpha = 0.35f),
+                                fontSize = 14.sp,
+                            )
+                        ) { append("/") }
+                        withStyle(
+                            SpanStyle(
+                                color = if (!state.singleCharFilter) bottomBarFg else bottomBarFg.copy(alpha = 0.45f),
+                                fontWeight = if (!state.singleCharFilter) FontWeight.SemiBold else FontWeight.Normal,
+                                fontSize = 15.sp,
+                            )
+                        ) { append("全部") }
+                    }
+                    Text(text = filterLabel, maxLines = 1)
+                }
+            } else {
+                Spacer(Modifier.weight(1.45f))
+            }
+
+            // 2. ▲ 上一页
+            BaiduBottomBarButton(
+                onClick = {
+                    onHapticFeedback?.invoke()
+                    scrollPage(-1)
+                },
+                enabled = canScrollUp,
+                textColor = bottomBarFg,
+                modifier = Modifier.weight(1f).fillMaxHeight().testTag("expanded-page-previous"),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.KeyboardArrowUp,
+                    contentDescription = "上一页",
+                    tint = bottomBarFg.copy(alpha = if (canScrollUp) 0.92f else 0.25f),
+                    modifier = Modifier.size(26.dp),
+                )
+            }
+
+            // 3. ▼ 下一页
+            BaiduBottomBarButton(
+                onClick = {
+                    onHapticFeedback?.invoke()
+                    scrollPage(1)
+                },
+                enabled = canScrollDown,
+                textColor = bottomBarFg,
+                modifier = Modifier.weight(1f).fillMaxHeight().testTag("expanded-page-next"),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.KeyboardArrowDown,
+                    contentDescription = "下一页",
+                    tint = bottomBarFg.copy(alpha = if (canScrollDown) 0.92f else 0.25f),
+                    modifier = Modifier.size(26.dp),
+                )
+            }
+
+            // 4. ⌫ 退格（短按退格、长按连删、上滑清空）
+            CompositionLocalProvider(
+                LocalDeleteDrag provides deleteDrag,
+                LocalKeyCornerRadius provides 0.dp,
+                LocalKeyVisualPadding provides PaddingValues(0.dp),
+            ) {
+                SwipeableIconKeyButton(
+                    icon = rememberVectorPainter(Icons.AutoMirrored.Filled.Backspace),
+                    onClick = { callbacks.onDelete?.invoke() },
+                    onLongClick = callbacks.onDelete,
+                    onPress = { callbacks.onKeyPressDown?.invoke("delete") },
+                    onRelease = { callbacks.onKeyRelease?.invoke("delete") },
+                    onSwipe = clearStrokes ?: callbacks.onClearComposition,
+                    onSwipeUp = clearStrokes ?: callbacks.onClear,
+                    onSwipeDown = clearStrokes ?: callbacks.onUndoClear,
+                    distanceDelete = true,
+                    followSymbolSwipeDirection = true,
+                    upFeedback = KeyFlickFeedback.DELETE,
+                    swipeUpLabel = if (clearStrokes != null) "清除笔画" else "清空",
+                    downFeedback = if (clearStrokes != null) KeyFlickFeedback.DELETE else KeyFlickFeedback.UNDO,
+                    swipeDownLabel = if (clearStrokes != null) "清除笔画" else "撤回",
+                    backgroundColor = Color.Transparent,
+                    iconColor = bottomBarFg.copy(alpha = 0.88f),
+                    modifier = Modifier.weight(1f).fillMaxHeight()
+                        .semantics { contentDescription = "退格" }
+                        .testTag("expanded-delete-key"),
+                    shadowEnabled = false,
+                    visualPadding = PaddingValues(0.dp),
+                )
+            }
+
+            // 5. 返回
+            BaiduBottomBarButton(
+                onClick = {
+                    onHapticFeedback?.invoke()
+                    returnAction?.invoke()
+                },
+                textColor = bottomBarFg,
+                modifier = Modifier.weight(1.25f).fillMaxHeight().testTag("expanded-return-key"),
+            ) {
+                Text(
+                    text = "返回",
+                    color = bottomBarFg,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                )
+            }
         }
         Spacer(Modifier.height(state.bottomPaddingDp.dp))
     }
+}
+
+/** 百度风格左侧音节/符号列表：每个条目之间用干净横线隔开，铺满候选区左侧全高。 */
+@Composable
+private fun BaiduExpandedLeftRail(
+    items: List<String>,
+    isPinyin: Boolean,
+    selectedIndex: Int,
+    approximateFlags: List<Boolean>,
+    syllableStart: Int?,
+    accentColor: Color,
+    textColor: Color,
+    dividerColor: Color,
+    onSelect: (Int, String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val pillColor = if (accentColor == Color.Unspecified) textColor else accentColor
+    BoxWithConstraints(modifier.testTag("expanded-pinyin-options")) {
+        val railMaxWidth = maxWidth
+        val visibleSlots = items.size.coerceIn(4, 5)
+        val slotHeight = maxHeight / visibleSlots
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            state = remember(items, syllableStart) { LazyListState() },
+        ) {
+            itemsIndexed(
+                items,
+                key = { index, item -> "$isPinyin:$syllableStart:$index:$item" }
+            ) { index, item ->
+                val isSelected = isPinyin && index == selectedIndex
+                val approximate = isPinyin && approximateFlags.getOrNull(index) == true
+                val interactionSource = remember { MutableInteractionSource() }
+                val keyDown by interactionSource.collectIsPressedAsState()
+                val isPressed = LocalKeyboardInputPreferences.current.keyHighlightEnabled && keyDown
+                Column(Modifier.fillMaxWidth().height(slotHeight)) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .then(gamepadTarget(GamepadTargetKind.RAIL))
+                            .semantics(mergeDescendants = true) {
+                                role = Role.Button
+                                onClick { onSelect(index, item); true }
+                            }
+                            .background(
+                                when {
+                                    isPressed -> textColor.copy(alpha = 0.12f)
+                                    isSelected -> pillColor.copy(alpha = 0.16f)
+                                    else -> Color.Transparent
+                                }
+                            )
+                            .tolerantClick(
+                                showRipple = false,
+                                interactionSource = interactionSource,
+                                onClick = { onSelect(index, item) },
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (isPinyin) {
+                            FittedRailText(
+                                text = item,
+                                color = if (isSelected) pillColor else if (approximate) approximateRailColor(textColor) else textColor,
+                                fontSize = 16.sp,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                approximate = approximate,
+                                maxWidth = railMaxWidth - 10.dp,
+                                fitTo = items,
+                            )
+                        } else {
+                            val shown = punctuationKeyLabel(item)
+                            val fittedSize = 18f
+                            val opticalOffsetPx = rememberOpticalCenterOffsetPx(shown, fittedSize)
+                            Text(
+                                text = shown,
+                                color = textColor,
+                                fontSize = fittedSize.sp,
+                                fontWeight = FontWeight.Normal,
+                                maxLines = 1,
+                                fontFamily = AppFonts.keyFontFamily,
+                                modifier = Modifier.graphicsLayer { translationX = opticalOffsetPx },
+                            )
+                        }
+                    }
+                    Box(Modifier.fillMaxWidth().height(0.75.dp).background(dividerColor))
+                }
+            }
+        }
+    }
+}
+
+/** 底部操作栏按键：简洁按压反馈、无多余嵌套圆角卡片。 */
+@Composable
+private fun BaiduBottomBarButton(
+    onClick: () -> Unit,
+    textColor: Color,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val keyDown by interactionSource.collectIsPressedAsState()
+    val isPressed = LocalKeyboardInputPreferences.current.keyHighlightEnabled && keyDown
+    Box(
+        modifier = modifier
+            .then(gamepadTarget(GamepadTargetKind.KEY))
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                if (enabled) onClick { onClick(); true } else disabled()
+            }
+            .background(if (isPressed && enabled) textColor.copy(alpha = 0.12f) else Color.Transparent)
+            .tolerantClick(
+                enabled = enabled,
+                showRipple = false,
+                interactionSource = interactionSource,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+        content = content,
+    )
 }
 
 /** 展开页候选区底排五等分笔画键 + 紧凑「逐字 / 末字」切换键：高度与左右栏底键同占 1/4 键区，已点笔画显示在顶部拼音栏并参与退格删除。 */
@@ -742,6 +801,7 @@ private fun CandidatePageItem(
     onLongClick: (() -> Unit)? = null,
     showComment: Boolean = false,
     textSizeSp: Int = 18,
+    minHeight: Dp = 52.dp,
 ) {
     val displayComment = if (showComment) entry.comment.replace("~", "") else ""
     val annotated = remember(entry.text, displayComment, textColor, textSizeSp) {
@@ -806,7 +866,8 @@ private fun CandidatePageItem(
                     tap()
                 },
             )
-            .padding(horizontal = 4.dp, vertical = 5.dp),
+            .let { if (minHeight > 0.dp) it.heightIn(min = minHeight) else it }
+            .padding(horizontal = 8.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
         // 单字读屏时念「张，紧张的张」，见 CandidateSpeech；写在字自己身上，读屏才不会把字再念一遍。
@@ -832,6 +893,8 @@ private fun FlexRow(
     modifier: Modifier = Modifier,
     horizontalSpacing: Dp = 0.dp,
     verticalSpacing: Dp = 0.dp,
+    minRowHeight: Dp = 0.dp,
+    fullHeightDividers: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     Layout(content = content, modifier = modifier) { measurables, constraints ->
@@ -906,16 +969,18 @@ private fun FlexRow(
                             )
                         )
                     }
-                    val rowHeight = measured.maxOf { it.second.height }
+                    val minRowHeightPx = minRowHeight.roundToPx()
+                    val rowHeight = maxOf(measured.maxOf { it.second.height }, minRowHeightPx)
                     val entries = mutableListOf<Triple<Placeable, Int, Int>>()
                     var x = 0
                     measured.forEachIndexed { i, (itemIdx, p) ->
                         entries.add(Triple(p, x, (rowHeight - p.height) / 2))
                         x += p.width
-                        // 行内非末尾条目之后摆放竖分隔线（行尾条目后的线不绘制）
+                        // 行内非末尾条目之后摆放竖分隔线（满高格线对齐百度网格）
                         if (i < measured.lastIndex) {
                             dividerOf[itemIdx]?.let { div ->
-                                val divHeight = (rowHeight * 0.6f).toInt().coerceAtLeast(1)
+                                val divHeight = if (fullHeightDividers) rowHeight.coerceAtLeast(1)
+                                    else (rowHeight * 0.6f).toInt().coerceAtLeast(1)
                                 val divPlaceable = div.measure(
                                     Constraints(minHeight = divHeight, maxHeight = divHeight)
                                 )

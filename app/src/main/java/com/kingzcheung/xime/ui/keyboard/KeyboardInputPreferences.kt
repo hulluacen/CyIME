@@ -159,7 +159,7 @@ data class KeyboardInputPreferences(
     /** 注音键盘对齐排列（默认关 = 大千交错排法，见 [com.kingzcheung.xime.service.ZhuyinKeys.ALIGNED_LAYOUT_KEY]）。 */
     val zhuyinAligned: Boolean = false,
     /** 数字行：26 键、14 键字母上方加一排数字（默认关，键和顺序见 [numberRowKeys]）。 */
-    val numberRow: Boolean = false,
+    val numberRow: Boolean = true,
     /** 数字行和字母一样高（#444，默认关，见 [numberRowHeightWeight]）。 */
     val numberRowFullHeight: Boolean = false,
     /** 数字键盘 7 8 9 在上（默认 1 2 3 在上），见 [numberPadRows]、[SettingsPreferences.isNumberPadTop789]。 */
