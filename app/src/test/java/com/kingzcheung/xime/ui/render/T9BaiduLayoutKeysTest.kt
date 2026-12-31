@@ -43,6 +43,8 @@ import com.kingzcheung.xime.ui.keyboard.CandidatePage
 import com.kingzcheung.xime.ui.keyboard.CandidatePageCallbacks
 import com.kingzcheung.xime.ui.keyboard.CandidatePageState
 import com.kingzcheung.xime.ui.keyboard.EditKeyboardLayout
+import com.kingzcheung.xime.ui.keyboard.KeySlide
+import com.kingzcheung.xime.ui.keyboard.KeySlides
 import com.kingzcheung.xime.ui.keyboard.KeyboardCallbacks
 import com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences
 import com.kingzcheung.xime.ui.keyboard.KeyboardLayout
@@ -51,12 +53,15 @@ import com.kingzcheung.xime.ui.keyboard.LayoutSwipeSwitchMemory
 import com.kingzcheung.xime.ui.keyboard.LocalEnglishNumberRowInToolbarSlot
 import com.kingzcheung.xime.ui.keyboard.LocalKeyboardInputPreferences
 import com.kingzcheung.xime.ui.keyboard.NumberKeyboardLayout
+import com.kingzcheung.xime.ui.keyboard.SlideKeyboard
 import com.kingzcheung.xime.ui.keyboard.SymbolKeyboardLayout
 import com.kingzcheung.xime.ui.keyboard.T9KeyboardLayout
+import com.kingzcheung.xime.ui.keyboard.forSlideKeyboard
 import com.kingzcheung.xime.ui.keyboard.freezeExpandedRailOrder
 import com.kingzcheung.xime.ui.keyboard.letterLongPressMenuAllowed
 import com.kingzcheung.xime.ui.keyboard.rememberEnglishNumberRowReplacesToolbar
 import com.kingzcheung.xime.ui.keyboard.swipeSwitchNineAndFull
+import com.kingzcheung.xime.ui.keyboard.withKeySlide
 import com.kingzcheung.xime.ui.theme.KeyboardThemes
 import com.kingzcheung.xime.ui.theme.LocalKeyboardPalette
 import com.kingzcheung.xime.ui.theme.resolveKeyboardPalette
@@ -750,5 +755,98 @@ class T9BaiduLayoutKeysTest {
         } finally {
             KeysConfigHelper.setActiveKeyboardSchema("rime_ice")
         }
+    }
+
+    @Test
+    fun verifyMergedSwipeMigrationAndEnglishNoSwipeDownV024() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        KeysConfigHelper.loadConfig(app)
+        KeyboardThemes.initFromConfig(app)
+        AppFonts.initialize(app)
+
+        // 1) Simulate upgrade from pre-v0.2.3 where key_slide_merged = CORNER+KEY_LETTERS was persisted
+        val prefs = SettingsPreferences.getPrefsPublic(app)
+        prefs.edit()
+            .remove(KeyboardInputPreferences.HUIME_MERGED_LETTER_SWIPE_MIGRATED_KEY)
+            .putBoolean(KeySlides.SETS_KEY, true)
+            .putString(SlideKeyboard.MERGED.prefKey, "CORNER+KEY_LETTERS")
+            .putBoolean("fourteen_letter_swipe", true)
+            .apply()
+
+        val migrated = KeyboardInputPreferences.read(app)
+        assertFalse("Upgrade migration must clear legacy 14-key KEY_LETTERS", KeySlide.KEY_LETTERS in migrated.keySlides[SlideKeyboard.MERGED])
+        assertFalse(migrated.forSlideKeyboard(SlideKeyboard.MERGED).fourteenLetterSwipeActive)
+        assertTrue(prefs.getBoolean(KeyboardInputPreferences.HUIME_MERGED_LETTER_SWIPE_MIGRATED_KEY, false))
+
+        // If the user explicitly re-enables 14-key horizontal letter swipe later, keep it!
+        migrated.withKeySlide(SlideKeyboard.MERGED, KeySlide.KEY_LETTERS).save(app)
+        val afterManualEnable = KeyboardInputPreferences.read(app)
+        assertTrue("Manual re-enable after migration must persist", KeySlide.KEY_LETTERS in afterManualEnable.keySlides[SlideKeyboard.MERGED])
+
+        // 2) Verify English 26-key completely disables swipe-down on letter keys & 1-0 number row while keeping swipe-up
+        val commits = mutableListOf<String>()
+        val keyPresses = mutableListOf<String>()
+        val vm = KeyboardViewModel(app)
+        val enPrefs = KeyboardInputPreferences(reverseSymbolSwipe = true)
+            .forSlideKeyboard(SlideKeyboard.OTHER_LETTERS)
+        rule.setContent {
+            val palette = resolveKeyboardPalette("soft_blue", dark = false)
+            CompositionLocalProvider(
+                LocalKeyboardPalette provides palette,
+                LocalKeyboardInputPreferences provides enPrefs,
+                LocalEnglishNumberRowInToolbarSlot provides true,
+            ) {
+                MaterialTheme {
+                    Box(
+                        Modifier
+                            .requiredSize(392.dp, 260.dp)
+                            .background(palette.background)
+                    ) {
+                        KeyboardLayout(
+                            onKeyPress = { keyPresses += it },
+                            viewModel = vm,
+                            callbacks = KeyboardCallbacks(
+                                onKeyPress = { k, _ -> keyPresses += k },
+                                onCandidateSelect = {},
+                                onCommitText = { commits += it },
+                                onNumberRowText = { commits += it },
+                            ),
+                            uiState = KeyboardUiState(
+                                isDarkTheme = false,
+                                isAsciiMode = true,
+                                themeId = "soft_blue",
+                                schemaName = "英文",
+                                enterKeyText = "发送",
+                            ),
+                            isAsciiMode = true,
+                        )
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+
+        // Swipe DOWN on English letter 'q' and 'a' and number row '1' -> must NOT commit any symbol!
+        rule.onNodeWithTag("qwerty-key:q").performTouchInput {
+            swipeDown(startY = centerY, endY = centerY + 180f, durationMillis = 120L)
+        }
+        rule.onNodeWithTag("qwerty-key:a").performTouchInput {
+            swipeDown(startY = centerY, endY = centerY + 180f, durationMillis = 120L)
+        }
+        rule.onNodeWithTag("number-row-key:0").performTouchInput {
+            swipeDown(startY = centerY, endY = centerY + 180f, durationMillis = 120L)
+        }
+        rule.waitForIdle()
+        assertTrue("English 26-key swipe-down must not commit hidden symbols, got=$commits", commits.isEmpty())
+
+        // Swipe UP on English letter 'q' and number row '1' -> must STILL commit '<' and '!'!
+        rule.onNodeWithTag("qwerty-key:q").performTouchInput {
+            swipeUp(startY = centerY, endY = centerY - 180f, durationMillis = 120L)
+        }
+        rule.onNodeWithTag("number-row-key:0").performTouchInput {
+            swipeUp(startY = centerY, endY = centerY - 180f, durationMillis = 120L)
+        }
+        rule.waitForIdle()
+        assertEquals(listOf("<", "!"), commits)
     }
 }

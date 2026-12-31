@@ -138,6 +138,8 @@ internal fun NumberKeyRow(
     modifier: Modifier = Modifier,
     /** 长按菜单和按键气泡画在键盘上（[KeyboardLayout] 的 processSwipeState）；null 时不画。 */
     onSwipeStateChange: ((SwipeState, Rect) -> Unit)? = null,
+    /** 是否允许数字行下滑输入角标符号；英文 26 键禁用下滑，仅保留上滑与长按。 */
+    allowSwipeDown: Boolean = true,
 ) {
     val longPressMs = LocalKeyboardInputPreferences.current.symbolLongPressMs
     val spans = numberRowSpans(keys.size, splitAt)
@@ -161,7 +163,7 @@ internal fun NumberKeyRow(
                 isTypingKey = key.singleOrNull()?.isDigit() == true,
                 onClick = { onInput(key) },
                 onSwipe = commitShift,
-                onSwipeDown = commitShift,
+                onSwipeDown = if (allowSwipeDown) commitShift else null,
                 // 对齐百度英文键盘数字行：顶部直接显示上滑符号（! @ # ¥ % …… — * ( )），不再显示上标数字。
                 swipeText = shift,
                 swipeUpKeyLabel = shift,

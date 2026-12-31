@@ -894,6 +894,7 @@ fun KeyboardLayout(
                                     onKeyPressDown = onKeyPressDown,
                                     onKeyRelease = onKeyRelease,
                                     onSwipeStateChange = { state, bounds -> processSwipeState(state, bounds) },
+                                    allowSwipeDown = !isAsciiMode,
                                 )
                             }
                         }
@@ -1298,7 +1299,8 @@ fun KeyboardLayout(
                                     val swipeUpKeyLabel =
                                         if (swipeUpDisplay != DisplayMode.BUBBLE && swipeUpHintsEnabled) swipeUpText else ""
                                     val swipeUpCommitValue = KeysConfigHelper.getSwipeUpCommitValue(key, isAsciiMode)
-                                    val swipeDownRaw =
+                                    // 英文 26 键彻底关闭字母键下滑符号功能（仅保留上滑符号与编辑动作），避免打字误触隐藏下角标。
+                                    val swipeDownRaw = if (isAsciiMode) null else
                                         KeysConfigHelper.getKeyGesture(key, isAsciiMode)?.swipeDown
                                     val swipeDownLabel =
                                         swipeDownRaw?.label?.takeIf { it.isNotEmpty() }
@@ -1382,7 +1384,7 @@ fun KeyboardLayout(
                                         symbolInputDownText = symbolInputValue(swipeDownLabel, swipeDownAction),
                                         swipeDownText = swipeDownBubbleText,
                                         swipeUpKeyLabel = swipeUpKeyLabel,
-                                        swipeDownKeyLabel = boundDownLabel?.takeIf { effectiveSwipeDownHintsEnabled }
+                                        swipeDownKeyLabel = if (isAsciiMode) null else boundDownLabel?.takeIf { effectiveSwipeDownHintsEnabled }
                     ?: if ((swipeDownDisplay == DisplayMode.KEY || swipeDownDisplay == DisplayMode.BOTH) && effectiveSwipeDownHintsEnabled) swipeDownLabel else null,
                                         onSwipe = if (swipeUpCommitValue != null && swipeUpAction != GestureAction.NONE) { {
                     if (swipeUpAction == null || swipeUpAction == GestureAction.COMMIT) {
@@ -2208,7 +2210,8 @@ fun KeyboardRowWithConfig(
             val swipeUpKeyLabel =
                 if (swipeUpDisplay != DisplayMode.BUBBLE && swipeUpHintsEnabled) swipeUpText else ""
             val swipeUpCommitValue = KeysConfigHelper.getSwipeUpCommitValue(key, isAsciiMode)
-            val swipeDownRaw = KeysConfigHelper.getKeyGesture(key, isAsciiMode)?.swipeDown
+            // 英文 26 键彻底关闭字母键下滑符号功能（仅保留上滑符号与编辑动作）。
+            val swipeDownRaw = if (isAsciiMode) null else KeysConfigHelper.getKeyGesture(key, isAsciiMode)?.swipeDown
             val swipeDownLabel = swipeDownRaw?.label?.takeIf { it.isNotEmpty() }
             val swipeDownAction = swipeDownRaw?.action
             val swipeDownValue = swipeDownRaw?.value
@@ -2298,7 +2301,7 @@ fun KeyboardRowWithConfig(
                 symbolInputDownText = symbolInputValue(swipeDownLabel, swipeDownAction),
                 swipeDownText = swipeDownBubbleText,
                 swipeUpKeyLabel = swipeUpKeyLabel,
-                swipeDownKeyLabel = boundDownLabel?.takeIf { swipeDownHintsEnabled }
+                swipeDownKeyLabel = if (isAsciiMode) null else boundDownLabel?.takeIf { swipeDownHintsEnabled }
                     ?: if ((swipeDownDisplay == DisplayMode.KEY || swipeDownDisplay == DisplayMode.BOTH) && swipeDownHintsEnabled) swipeDownLabel else null,
                 onSwipe = if (swipeUpCommitValue != null && swipeUpAction != GestureAction.NONE) { {
                     if (swipeUpAction == null || swipeUpAction == GestureAction.COMMIT) {
@@ -2644,14 +2647,15 @@ fun CompactKeyboardRowWithConfig(
             val swipeUpKeyLabel =
                 if (swipeUpDisplay != DisplayMode.BUBBLE && swipeUpHintsEnabled) swipeUpText else ""
             val swipeUpCommitValue = KeysConfigHelper.getSwipeUpCommitValue(key, isAsciiMode)
-            val swipeDownRaw = KeysConfigHelper.getKeyGesture(key, isAsciiMode)?.swipeDown
+            // 英文 26 键彻底关闭字母键下滑符号功能（仅保留上滑符号与编辑动作）。
+            val swipeDownRaw = if (isAsciiMode) null else KeysConfigHelper.getKeyGesture(key, isAsciiMode)?.swipeDown
             val swipeDownLabel = swipeDownRaw?.label?.takeIf { it.isNotEmpty() }
             val swipeDownAction = swipeDownRaw?.action
             val swipeDownValue = swipeDownRaw?.value
             val swipeDownDisplay = swipeDownRaw?.display ?: DisplayMode.BOTH
             val swipeDownBubbleText =
                 if (swipeDownDisplay != DisplayMode.KEY && swipeDownHintsEnabled) swipeDownLabel else null
-            val swipeDownKeyLabel = boundDownLabel?.takeIf { swipeDownHintsEnabled }
+            val swipeDownKeyLabel = if (isAsciiMode) null else boundDownLabel?.takeIf { swipeDownHintsEnabled }
                 ?: if ((swipeDownDisplay == DisplayMode.KEY || swipeDownDisplay == DisplayMode.BOTH) && swipeDownHintsEnabled) swipeDownLabel else null
 
             val longPressConfig = KeysConfigHelper.getKeyGesture(key, isAsciiMode)?.longPress

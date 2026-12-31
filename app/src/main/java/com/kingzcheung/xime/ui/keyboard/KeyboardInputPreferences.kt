@@ -624,6 +624,8 @@ data class KeyboardInputPreferences(
         const val SPACE_NAME_FADE_KEY = "space_name_fade"
         const val BLIND_TYPING_KEY = "blind_typing"
         const val QWERTY_SEMICOLON_KEY = "qwerty_semicolon_key"
+        /** HuIME 0.2.4 一次性迁移标记：清理旧版遗留的 14 键默认左右滑选字母，恢复 14↔26 横滑切换。 */
+        internal const val HUIME_MERGED_LETTER_SWIPE_MIGRATED_KEY = "huime_merged_letter_swipe_off_v1"
         internal val watchedKeys: Set<String> by lazy {
             setOf(CORNER_SYMBOL_INPUT_KEY, KeyEffectPreferences.HIGHLIGHT, KeyEffectPreferences.GLOW, KeyEffectPreferences.ANIMATION, KeyEffectPreferences.CANDIDATE_MOTION, SettingsPreferences.KEY_SHOW_PRESS_BUBBLE,
                 SettingsPreferences.KEY_SHOW_PREEDIT_PREVIEW, SettingsPreferences.KEY_CANDIDATE_SWIPE_EXPAND, SettingsPreferences.KEY_SENTENCE_DRAG_EDIT, SettingsPreferences.KEY_INLINE_PREEDIT_PREVIEW, SettingsPreferences.KEY_PREEDIT_STYLE, SettingsPreferences.KEY_PREEDIT_ALIGN, SettingsPreferences.KEY_INPUT_TEXT_LOCATION,
@@ -679,6 +681,41 @@ data class KeyboardInputPreferences(
                         hintScale = normalizeCornerHintScale(prefs.getFloat(CORNER_HINT_SCALE_KEY, 1f)),
                         spaceCursorOverlay = prefs.getBoolean(SPACE_CURSOR_OVERLAY_KEY, true),
                     )) }
+                .migrateHuimeMergedLetterSwipeOnce(prefs)
+        }
+
+        /**
+         * HuIME 0.2.4 一次性升级迁移：覆盖安装升级时，旧版 SharedPreferences 中往往已持久化了原版默认开启的
+         * 14 键「左右滑选字母」（key_slide_merged = CORNER+KEY_LETTERS），会导致 14 键横滑切 26 键自动礼让失效。
+         * 仅在升级后首次读取时清理一次合并键的 KEY_LETTERS；之后若用户主动在设置里重新打开则完全保留。
+         */
+        private fun KeyboardInputPreferences.migrateHuimeMergedLetterSwipeOnce(
+            prefs: android.content.SharedPreferences,
+        ): KeyboardInputPreferences {
+            if (prefs.getBoolean(HUIME_MERGED_LETTER_SWIPE_MIGRATED_KEY, false)) return this
+            val hadMergedLetters = KeySlide.KEY_LETTERS in keySlides[SlideKeyboard.MERGED]
+            val nextSlides = if (hadMergedLetters) keySlides.without(SlideKeyboard.MERGED, KeySlide.KEY_LETTERS) else keySlides
+            var layoutsChanged = false
+            val nextLayouts = cornerSettings.layouts.mapValues { (_, own) ->
+                if (own.keyboard == SlideKeyboard.MERGED && KeySlide.KEY_LETTERS in own.slides) {
+                    layoutsChanged = true
+                    own.copy(slides = own.slides - KeySlide.KEY_LETTERS)
+                } else own
+            }
+            val editor = prefs.edit().putBoolean(HUIME_MERGED_LETTER_SWIPE_MIGRATED_KEY, true)
+            if (hadMergedLetters || prefs.contains("fourteen_letter_swipe")) {
+                editor.putString(SlideKeyboard.MERGED.prefKey, nextSlides[SlideKeyboard.MERGED].encode())
+                editor.remove("fourteen_letter_swipe")
+            }
+            if (layoutsChanged) {
+                editor.putString(LayoutGestures.KEY, LayoutGestures.encode(nextLayouts))
+            }
+            editor.apply()
+            return if (!hadMergedLetters && !layoutsChanged) this
+            else copy(
+                keySlides = nextSlides,
+                cornerSettings = cornerSettings.copy(layouts = nextLayouts),
+            ).withLegacyFromSlides()
         }
 
         /**
