@@ -47,10 +47,10 @@ internal data class KeyVisualPolicy(
             maxKeyWidth = 100f, minGutter = 8f,
         )
 
-        /** 九宫格（T9）/ 数字 / 笔画 / 日语九宫格：手机约 6dp，大键盘可到 12dp。 */
+        /** 九宫格（T9）/ 数字 / 笔画：与 26 键统一横向缝宽基准（4.5dp，加宽后 3.0dp），保证 9/14/26 键底行 7 键像素级对齐。 */
         val T9 = KeyVisualPolicy(
-            gapX = 6f, gapY = 6f,
-            minGapX = 3.5f, minGapY = 3.5f,
+            gapX = 4.5f, gapY = 6f,
+            minGapX = 3f, minGapY = 3.5f,
             maxGapX = 12f, maxGapY = 12f,
             referenceCellWidth = 344f / (5f * 3f / 3.4f),
             maxKeyWidth = 140f, minGutter = 8f,

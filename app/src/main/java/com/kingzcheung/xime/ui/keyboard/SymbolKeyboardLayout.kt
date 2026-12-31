@@ -145,7 +145,7 @@ fun SymbolKeyboardLayout(
     val gapLight = rememberKeyGapLight()
     KeyboardKeySpacingScope(modifier.padding(bottom = bottomPaddingDp.dp),
         policy = KeyVisualPolicy.Qwerty, allowShrink = isFloatingMode, applyGutter = true,
-        growthSpacing = keySpacing) { bodyModifier ->
+        growthSpacing = keySpacing, widenKeys = true) { bodyModifier ->
     CompositionLocalProvider(LocalKeyVisualPadding provides PaddingValues(
         horizontal = keySpacing.first?.dp ?: 2.dp,
         vertical = keySpacing.second?.dp ?: 2.dp,

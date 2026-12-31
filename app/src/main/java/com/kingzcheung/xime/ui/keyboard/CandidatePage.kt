@@ -270,7 +270,7 @@ private fun CandidatePageContent(
             glass.normalized().backgroundOpacity) else null
     }
     val surface = modifier.fillMaxSize()
-    val bottomBarHeight = if (isLandscape) 40.dp else 46.dp
+    val bottomBarHeight = if (isLandscape) 40.dp else LocalTargetCandidateBarHeightDp.current.coerceAtLeast(48f).dp
     // 百度风格大高格子：按字号自适应 52~64dp 行高，一屏舒展展示 3.5~4 行，告别拥挤感。
     val candidateRowMinHeight = (candidateTextSize * 2.65f).coerceIn(52f, 64f).dp
     val bottomBarBg = LocalFunctionKeyColors.current?.background ?: keyBg

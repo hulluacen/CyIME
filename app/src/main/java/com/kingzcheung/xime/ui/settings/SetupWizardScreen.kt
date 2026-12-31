@@ -85,7 +85,7 @@ private fun exportPreparationLog(context: Context) {
         val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         val send = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, "CyIME 准备词库日志 - ${file.name}")
+            putExtra(Intent.EXTRA_SUBJECT, "HuIME 准备词库日志 - ${file.name}")
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             clipData = android.content.ClipData.newRawUri(null, uri)
@@ -368,7 +368,7 @@ internal fun SetupWizardContent(
                 Text(if (status.complete) "开始使用" else "完成三项后即可开始使用")
             }
             if (showSkipDetection) {
-                Text("部分设备无法读取启用状态。若已在系统设置中启用 CyIME 且可正常输入，可跳过此步骤。",
+                Text("部分设备无法读取启用状态。若已在系统设置中启用 HuIME 且可正常输入，可跳过此步骤。",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 TextButton(onClick = onSkipDetection, modifier = Modifier.fillMaxWidth()) { Text("跳过检测并开始使用") }
             }

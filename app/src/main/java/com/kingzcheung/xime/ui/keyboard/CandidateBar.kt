@@ -602,11 +602,14 @@ fun CandidateBar(
         else ({ text: String -> com.kingzcheung.xime.rime.PinyinTones.mark(text, toneCandidate, toneData) })
     }
     val themeLook = com.kingzcheung.xime.ui.theme.currentThemeLook()
+    val barScale = LocalCandidateBarScale.current.coerceAtLeast(0.01f)
+    val barRowHeight = (LocalTargetCandidateBarHeightDp.current / barScale)
+        .coerceAtLeast(CANDIDATE_BAR_BASE_HEIGHT_DP).dp
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .then(if (state is CandidateBarState.ClipboardDisplay) Modifier.heightIn(min = 44.dp + stripRowHeight)
-                else Modifier.height(44.dp + stripRowHeight))
+            .then(if (state is CandidateBarState.ClipboardDisplay) Modifier.heightIn(min = barRowHeight + stripRowHeight)
+                else Modifier.height(barRowHeight + stripRowHeight))
             .onGloballyPositioned {
                 barRootOrigin = it.positionInRoot()
                 barMeasured = true
@@ -648,12 +651,12 @@ fun CandidateBar(
             }
         }
     }
-    // 候选栏本身：照旧 44dp，内容在里面竖着居中。
+    // 候选栏本身：采用全盘 1:4 五等分高度，内容在里面竖着居中，与英文 1–0 行严格 1:1 等高。
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (state is CandidateBarState.ClipboardDisplay) Modifier.heightIn(min = 44.dp)
-                else Modifier.height(44.dp))
+            .then(if (state is CandidateBarState.ClipboardDisplay) Modifier.heightIn(min = barRowHeight)
+                else Modifier.height(barRowHeight))
             .padding(horizontal = horizontalPadding)
             // 玻璃太薄时字和图标垫反色光晕，宿主是黑是白都看得清（用户 10-31 黑色背景截图）。
             .glassTextHalo(textSurface?.halo),

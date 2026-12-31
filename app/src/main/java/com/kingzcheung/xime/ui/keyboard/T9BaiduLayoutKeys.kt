@@ -70,6 +70,8 @@ import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.ui.i18n.UiToast
 import com.kingzcheung.xime.ui.theme.KeyShapes
 import com.kingzcheung.xime.ui.theme.LocalKeyboardPalette
+import com.kingzcheung.xime.ui.theme.currentThemeLook
+import com.kingzcheung.xime.ui.theme.themeKeyShadow
 import com.kingzcheung.xime.viewmodel.KeyboardUiState
 import com.kingzcheung.xime.viewmodel.ShiftMode
 import kotlin.math.abs
@@ -456,6 +458,7 @@ internal fun EnglishModeLanguageKey(
     val prefs = LocalKeyboardInputPreferences.current
     val frostedGlass = prefs.frostedGlass
     val keyCornerRadius = LocalKeyCornerRadius.current
+    val themeLook = currentThemeLook()
     val accent = LocalKeyboardPalette.current?.accent ?: textColor
 
     var continuousMode by remember(isEnglishWordsSchema) {
@@ -473,36 +476,16 @@ internal fun EnglishModeLanguageKey(
     var buttonBounds by remember { mutableStateOf(Rect.Zero) }
     val liveBounds = remember { LiveBounds() }
 
-    val shadowModifier = remember(shadowEnabled, shadowElevation, shadowShapeRadius, KeyShapes.current, density, backgroundColor, frostedGlass.enabled) {
-        if (shadowEnabled && !frostedGlass.enabled) {
-            val offsetPx = with(density) { shadowElevation.toPx() }
-            val cornerPx = with(density) { KeyShapes.current.radius(shadowShapeRadius).toPx() }
-            val color = crispShadowColor(backgroundColor)
-            Modifier.drawBehind {
-                drawRoundRect(
-                    color = color,
-                    topLeft = Offset(0f, offsetPx),
-                    size = size,
-                    cornerRadius = CornerRadius(cornerPx),
-                )
-            }
-        } else Modifier
-    }
-
-    val fill = frostedKeyColor(
-        backgroundColor,
-        textColor,
-        frostedGlass,
-        legacyStateColor = if (isPressed) Color(
-            red = (backgroundColor.red * 0.8f).coerceIn(0f, 1f),
-            green = (backgroundColor.green * 0.8f).coerceIn(0f, 1f),
-            blue = (backgroundColor.blue * 0.8f).coerceIn(0f, 1f),
-            alpha = backgroundColor.alpha,
-        ) else backgroundColor,
-        pressed = isPressed,
-        opacityScale = glassFunctionKeyScale(backgroundColor),
-        functionDepth = glassFunctionKeyDepth(backgroundColor),
+    val shadowModifier = Modifier.themeKeyShadow(
+        look = themeLook,
+        shadowEnabled = shadowEnabled,
+        shadowElevation = shadowElevation,
+        cornerRadius = keyCornerRadius,
+        backgroundColor = backgroundColor,
+        frostedGlassEnabled = frostedGlass.enabled,
+        crispColor = ::crispShadowColor,
     )
+    val keyClipShape = remember(keyCornerRadius) { RoundedCornerShape(keyCornerRadius) }
 
     BoxWithConstraints(
         modifier = modifier
@@ -567,9 +550,13 @@ internal fun EnglishModeLanguageKey(
             .keyGlow(
                 Modifier
                     .then(shadowModifier)
-                    .clip(RoundedCornerShape(keyCornerRadius))
-                    .background(fill)
-                    .keyHeldHighlight(isPressed),
+                    .clip(keyClipShape)
+                    .pressableKeyFill(
+                        background = backgroundColor,
+                        foreground = textColor,
+                        highlighted = false,
+                        held = { isPressed },
+                    ),
                 materialLevel = com.kingzcheung.xime.ui.theme.MaterialLevel.RAISED,
                 gapLight = GapLightKind.SWEEP,
             ),
@@ -870,42 +857,23 @@ internal fun T9ClipboardActionKey(
     val prefs = LocalKeyboardInputPreferences.current
     val frostedGlass = prefs.frostedGlass
     val keyCornerRadius = LocalKeyCornerRadius.current
+    val themeLook = currentThemeLook()
 
     var keyDown by remember { mutableStateOf(false) }
     val isPressed = prefs.keyHighlightEnabled && keyDown
     var buttonBounds by remember { mutableStateOf(Rect(0f, 0f, 0f, 0f)) }
     val liveBounds = remember { LiveBounds() }
 
-    val shadowModifier = remember(shadowEnabled, shadowElevation, shadowShapeRadius, KeyShapes.current, density, backgroundColor, frostedGlass.enabled) {
-        if (shadowEnabled && !frostedGlass.enabled) {
-            val offsetPx = with(density) { shadowElevation.toPx() }
-            val cornerPx = with(density) { KeyShapes.current.radius(shadowShapeRadius).toPx() }
-            val color = crispShadowColor(backgroundColor)
-            Modifier.drawBehind {
-                drawRoundRect(
-                    color = color,
-                    topLeft = Offset(0f, offsetPx),
-                    size = size,
-                    cornerRadius = CornerRadius(cornerPx),
-                )
-            }
-        } else Modifier
-    }
-
-    val fill = frostedKeyColor(
-        backgroundColor,
-        textColor,
-        frostedGlass,
-        legacyStateColor = if (isPressed) Color(
-            red = (backgroundColor.red * 0.8f).coerceIn(0f, 1f),
-            green = (backgroundColor.green * 0.8f).coerceIn(0f, 1f),
-            blue = (backgroundColor.blue * 0.8f).coerceIn(0f, 1f),
-            alpha = backgroundColor.alpha,
-        ) else backgroundColor,
-        pressed = isPressed,
-        opacityScale = glassFunctionKeyScale(backgroundColor),
-        functionDepth = glassFunctionKeyDepth(backgroundColor),
+    val shadowModifier = Modifier.themeKeyShadow(
+        look = themeLook,
+        shadowEnabled = shadowEnabled,
+        shadowElevation = shadowElevation,
+        cornerRadius = keyCornerRadius,
+        backgroundColor = backgroundColor,
+        frostedGlassEnabled = frostedGlass.enabled,
+        crispColor = ::crispShadowColor,
     )
+    val keyClipShape = remember(keyCornerRadius) { RoundedCornerShape(keyCornerRadius) }
 
     BoxWithConstraints(
         modifier = modifier
@@ -955,9 +923,13 @@ internal fun T9ClipboardActionKey(
             .keyGlow(
                 Modifier
                     .then(shadowModifier)
-                    .clip(RoundedCornerShape(keyCornerRadius))
-                    .background(fill)
-                    .keyHeldHighlight(isPressed),
+                    .clip(keyClipShape)
+                    .pressableKeyFill(
+                        background = backgroundColor,
+                        foreground = textColor,
+                        highlighted = false,
+                        held = { isPressed },
+                    ),
                 materialLevel = com.kingzcheung.xime.ui.theme.MaterialLevel.RAISED,
                 gapLight = GapLightKind.SWEEP,
             ),

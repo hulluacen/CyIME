@@ -90,7 +90,7 @@ fun EditKeyboardLayout(
     ) {
         Column(bodyModifier.fillMaxSize()
             .keyboardPanelBackground(backgroundColor)
-            .padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 14.dp)) {
+            .padding(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 10.dp)) {
             Row(
                 modifier = Modifier.weight(1f).fillMaxWidth().testTag("editor-grid"),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),

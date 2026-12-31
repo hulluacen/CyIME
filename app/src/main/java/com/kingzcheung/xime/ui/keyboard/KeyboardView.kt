@@ -810,8 +810,13 @@ fun KeyboardView(
                     ?: state.fixedWidthDp.takeIf { it > 0 } ?: screenW).toFloat(),
                 state.keyboardHeightDp.toFloat()))
         }
+        val candidateBarPanelHeightDp = remember { mutableFloatStateOf(state.keyboardHeightDp.toFloat()) }
         // 「候选字大小」超过 22sp 时候选栏整条放大的倍数（11-22）；面板让开候选栏时要按放大后的高度算。
         val candidateZoom = candidateTextZoom(rememberCandidateTextSize())
+        val effectiveBarHeightDp = unifiedCandidateBarHeightDp(
+            panelHeightDp = candidateBarPanelHeightDp.floatValue,
+            scale = candidateBarScaleState.floatValue * candidateZoom,
+        )
         // 候选栏上面那一截的高度（翻译栏、工具面板、剪贴板搜索、拼音编辑条）；菜单等面板据此让开工具栏，见 belowCandidateBar。
         val aboveCandidateBarPx = remember { mutableIntStateOf(0) }
         val backgroundBleed = LocalFloatingBackgroundBleed.current?.takeIf { state.isFloatingMode }
@@ -835,8 +840,16 @@ fun KeyboardView(
                 renderStrokes(emptyList(), candidateStrokeInk, candidateStrokeInkColor, transparentPaper = true)
             }.onSizeChanged { size ->
             if (!barScaleFrozen && size.width > 0 && size.height > 0) {
-                candidateBarScaleState.floatValue = candidateBarScale(size.width / resizeControlDensity.density,
-                    candidateBarScalePanelHeightDp(size.height / resizeControlDensity.density, renderedBottomPaddingDp + state.bottomRowDp, toolPanelAboveDp))
+                val measuredPanelHeight = candidateBarScalePanelHeightDp(
+                    size.height / resizeControlDensity.density,
+                    renderedBottomPaddingDp + state.bottomRowDp,
+                    toolPanelAboveDp,
+                )
+                candidateBarPanelHeightDp.floatValue = measuredPanelHeight
+                candidateBarScaleState.floatValue = candidateBarScale(
+                    size.width / resizeControlDensity.density,
+                    measuredPanelHeight,
+                )
             }
         }) {
         if (backgroundMotion != null && backgroundImageSlot != null) {
@@ -2293,6 +2306,7 @@ fun KeyboardView(
             val guardCandidateBar = (isHandwritingPage || keyboardInk != null || strokeDrawing) &&
                 effectiveCandidateBarState !is CandidateBarState.Idle &&
                 effectiveCandidateBarState !is CandidateBarState.ClipboardDisplay
+            CompositionLocalProvider(LocalTargetCandidateBarHeightDp provides effectiveBarHeightDp) {
             ScaledCandidateBar(candidateBarScaleState.floatValue) {
             CandidateBar(
                 // 写字时手指、手掌、字顶上的点碰到候选字不算选字（群友 12-07）；工具栏（含返回按钮）与复制气泡不拦截。
@@ -2595,6 +2609,7 @@ fun KeyboardView(
                     openPreeditEditor()
                 }) else null,
             )
+            }
             }
             }
             }
@@ -3202,6 +3217,7 @@ fun KeyboardView(
                             LocalKeyboardInk provides keyboardInk,
                             LocalPenWritesOnKeyboard provides (keyboardInk?.pen == true),
                             LocalEnglishNumberRowInToolbarSlot provides englishNumberRowReplacesToolbar,
+                            LocalTargetCandidateBarHeightDp provides effectiveBarHeightDp,
                         ) {
                             // 辅助码的笔画 + 声调小键盘盖在键区上（AuxCodeController 开了「辅」且用小键盘时）。
                             val auxPad by remember(candidateState) {
@@ -3494,7 +3510,7 @@ fun KeyboardView(
                     val toolbarSlot = handwritingOverlaySlot
                     Box((if (toolbarSlot == null) Modifier.align(Alignment.TopCenter).fillMaxWidth()
                         else Modifier.align(Alignment.BottomCenter)
-                            .padding(bottom = (toolbarSlot.heightDp - candidateBarHeightDp(candidateBarScaleState.floatValue * candidateZoom)).coerceAtLeast(0f).dp)
+                            .padding(bottom = (toolbarSlot.heightDp - effectiveBarHeightDp).coerceAtLeast(0f).dp)
                             .absoluteOffset(x = toolbarSlot.offsetXDp.dp).width(toolbarSlot.widthDp.dp))
                         .keyboardPanelBackground(keyboardBgColor)
                         .then(if (!overlayVisibility.targetState) Modifier.clearAndSetSemantics {} else Modifier)) {
@@ -3594,9 +3610,9 @@ fun KeyboardView(
                 visible = page is KeyboardPage.Overlay,
                 modifier = (handwritingOverlaySlot?.let { slot ->
                     Modifier.align(Alignment.BottomCenter).absoluteOffset(x = slot.offsetXDp.dp).width(slot.widthDp.dp)
-                        .height((slot.heightDp - candidateBarHeightDp(candidateBarScaleState.floatValue * candidateZoom)).coerceAtLeast(0f).dp)
+                        .height((slot.heightDp - effectiveBarHeightDp).coerceAtLeast(0f).dp)
                 } ?: Modifier.fillMaxSize().padding(bottom = state.bottomRowDp.dp).belowCandidateBar(aboveCandidateBarPx,
-                    (candidateBarHeightDp(candidateBarScaleState.floatValue * candidateZoom) + state.preeditStripDp).dp))
+                    (effectiveBarHeightDp + state.preeditStripDp).dp))
                     .testTag("keyboard-overlay"),
                 visibility = overlayVisibility,
                 revealState = overlayReveal,

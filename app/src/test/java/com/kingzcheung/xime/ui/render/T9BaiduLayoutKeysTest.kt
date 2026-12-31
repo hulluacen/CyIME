@@ -4,13 +4,21 @@ import android.app.Application
 import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.core.graphics.ColorUtils
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -52,6 +60,7 @@ import com.kingzcheung.xime.ui.keyboard.KeyboardLayoutState
 import com.kingzcheung.xime.ui.keyboard.LayoutSwipeSwitchMemory
 import com.kingzcheung.xime.ui.keyboard.LocalEnglishNumberRowInToolbarSlot
 import com.kingzcheung.xime.ui.keyboard.LocalKeyboardInputPreferences
+import com.kingzcheung.xime.ui.keyboard.LocalTargetCandidateBarHeightDp
 import com.kingzcheung.xime.ui.keyboard.NumberKeyboardLayout
 import com.kingzcheung.xime.ui.keyboard.SlideKeyboard
 import com.kingzcheung.xime.ui.keyboard.SymbolKeyboardLayout
@@ -61,12 +70,16 @@ import com.kingzcheung.xime.ui.keyboard.freezeExpandedRailOrder
 import com.kingzcheung.xime.ui.keyboard.letterLongPressMenuAllowed
 import com.kingzcheung.xime.ui.keyboard.rememberEnglishNumberRowReplacesToolbar
 import com.kingzcheung.xime.ui.keyboard.swipeSwitchNineAndFull
+import com.kingzcheung.xime.ui.keyboard.unifiedCandidateBarHeightDp
 import com.kingzcheung.xime.ui.keyboard.withKeySlide
 import com.kingzcheung.xime.ui.theme.KeyboardThemes
 import com.kingzcheung.xime.ui.theme.LocalKeyboardPalette
+import com.kingzcheung.xime.ui.theme.XimeTheme
 import com.kingzcheung.xime.ui.theme.resolveKeyboardPalette
+import com.kingzcheung.xime.viewmodel.KeyboardShiftState
 import com.kingzcheung.xime.viewmodel.KeyboardUiState
 import com.kingzcheung.xime.viewmodel.KeyboardViewModel
+import com.kingzcheung.xime.viewmodel.ShiftMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -848,5 +861,327 @@ class T9BaiduLayoutKeysTest {
         }
         rule.waitForIdle()
         assertEquals(listOf("<", "!"), commits)
+    }
+
+    @Test
+    fun verifyUnifiedGeometryShiftAndThemesV025() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        KeysConfigHelper.loadConfig(app)
+        KeyboardThemes.initFromConfig(app)
+        AppFonts.initialize(app)
+
+        // 1) 1:4 five-equal-row height math: 300dp total -> bar = 58.4dp, each of 4 rows = 58.4dp, 5-row English = 58.4dp
+        val bar300 = unifiedCandidateBarHeightDp(panelHeightDp = 300f, scale = 1f)
+        assertEquals(58.4f, bar300, 0.01f)
+        val fourRowEach = (300f - bar300 - 8f) / 4f
+        val fiveRowEach = (300f - 8f) / 5f
+        assertEquals(fiveRowEach, fourRowEach, 0.01f)
+
+        // 2) Shift 3-state cycle without 300ms timeout: OFF -> SINGLE -> CAPS -> OFF
+        val shift = KeyboardShiftState()
+        assertEquals(ShiftMode.OFF, shift.mode.value)
+        shift.singleTap()
+        assertEquals(ShiftMode.SINGLE, shift.mode.value)
+        shift.singleTap()
+        assertEquals(ShiftMode.CAPS, shift.mode.value)
+        shift.singleTap()
+        assertEquals(ShiftMode.OFF, shift.mode.value)
+
+        // 3) Theme contrast guard on 复古撞色 (tp_versa) in both Light & Dark modes
+        var versaLightBg = Color.Unspecified
+        var versaLightOnBg = Color.Unspecified
+        var versaLightCard = Color.Unspecified
+        var versaLightOnSurf = Color.Unspecified
+        var versaDarkBg = Color.Unspecified
+        var versaDarkOnBg = Color.Unspecified
+        var versaDarkCard = Color.Unspecified
+        var versaDarkOnSurf = Color.Unspecified
+
+        val modeState = mutableStateOf("t9_dark")
+        val zhCommits = mutableListOf<String>()
+        val vm = KeyboardViewModel(app)
+        val t9Controller = mock<T9InputController> {
+            on { leftPanelState } doReturn T9InputController.LeftPanelState.IDLE
+            on { firstOptions } doReturn emptyList()
+        }
+        val t9CandidateState = mutableStateOf(CandidateState())
+        val basePrefs = KeyboardInputPreferences(reverseSymbolSwipe = true)
+
+        rule.setContent {
+            val mode = modeState.value
+            val isDark = mode.contains("dark")
+            val themeId = if (mode.startsWith("versa")) "tp_versa" else "soft_blue"
+            val palette = resolveKeyboardPalette(themeId, dark = isDark)
+            val totalH = 300f
+            val barH = unifiedCandidateBarHeightDp(totalH, 1f)
+
+            XimeTheme(darkTheme = isDark, themeId = themeId) {
+                if (mode == "versa_light") {
+                    versaLightBg = MaterialTheme.colorScheme.background
+                    versaLightOnBg = MaterialTheme.colorScheme.onBackground
+                    versaLightCard = MaterialTheme.colorScheme.surfaceContainerLow
+                    versaLightOnSurf = MaterialTheme.colorScheme.onSurface
+                } else if (mode == "versa_dark") {
+                    versaDarkBg = MaterialTheme.colorScheme.background
+                    versaDarkOnBg = MaterialTheme.colorScheme.onBackground
+                    versaDarkCard = MaterialTheme.colorScheme.surfaceContainerLow
+                    versaDarkOnSurf = MaterialTheme.colorScheme.onSurface
+                }
+                CompositionLocalProvider(
+                    LocalKeyboardPalette provides palette,
+                    LocalKeyboardInputPreferences provides basePrefs,
+                    LocalTargetCandidateBarHeightDp provides barH,
+                    LocalEnglishNumberRowInToolbarSlot provides (mode == "en26_dark" || mode == "en26_light_caps"),
+                ) {
+                    Box(
+                        Modifier
+                            .requiredSize(392.dp, totalH.dp)
+                            .background(palette.background)
+                            .testTag("v025-root")
+                    ) {
+                        when (mode) {
+                            "t9_dark", "t9_light" -> Column(Modifier.fillMaxSize()) {
+                                Box(Modifier.fillMaxWidth().height(barH.dp).background(palette.background), contentAlignment = Alignment.Center) {
+                                    Text("工具栏（1/5 等高）", color = palette.candidateText)
+                                }
+                                T9KeyboardLayout(
+                                    onKeyPress = {},
+                                    callbacks = KeyboardCallbacks(onKeyPress = { _, _ -> }, onCandidateSelect = {}),
+                                    uiState = KeyboardUiState(
+                                        currentSchemaId = "t9_pinyin",
+                                        isDarkTheme = isDark,
+                                        isAsciiMode = false,
+                                        themeId = themeId,
+                                        schemaName = "九键",
+                                        enterKeyText = "发送",
+                                    ),
+                                    t9Controller = t9Controller,
+                                    candidateState = t9CandidateState,
+                                    keyBackgroundColor = palette.key,
+                                    keyTextColor = palette.text,
+                                    specialKeyBackgroundColor = palette.function,
+                                    specialKeyTextColor = palette.functionText,
+                                    bubbleBackgroundColor = palette.function,
+                                    keyboardBackgroundColor = palette.background,
+                                    accentColor = palette.accent,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            "k14_dark" -> Column(Modifier.fillMaxSize()) {
+                                Box(Modifier.fillMaxWidth().height(barH.dp).background(palette.background), contentAlignment = Alignment.Center) {
+                                    Text("工具栏（1/5 等高）", color = palette.candidateText)
+                                }
+                                KeyboardLayout(
+                                    onKeyPress = {},
+                                    viewModel = vm,
+                                    callbacks = KeyboardCallbacks(onKeyPress = { _, _ -> }, onCandidateSelect = {}),
+                                    uiState = KeyboardUiState(
+                                        currentSchemaId = "pinyin_14jian",
+                                        isDarkTheme = true,
+                                        isAsciiMode = false,
+                                        themeId = themeId,
+                                        schemaName = "14键",
+                                        enterKeyText = "发送",
+                                    ),
+                                    isAsciiMode = false,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            "zh26_dark" -> Column(Modifier.fillMaxSize()) {
+                                Box(Modifier.fillMaxWidth().height(barH.dp).background(palette.background), contentAlignment = Alignment.Center) {
+                                    Text("工具栏（1/5 等高）", color = palette.candidateText)
+                                }
+                                KeyboardLayout(
+                                    onKeyPress = {},
+                                    viewModel = vm,
+                                    callbacks = KeyboardCallbacks(
+                                        onKeyPress = { _, _ -> },
+                                        onCandidateSelect = {},
+                                        onCommitText = { zhCommits += it },
+                                    ),
+                                    uiState = KeyboardUiState(
+                                        currentSchemaId = "rime_ice",
+                                        isDarkTheme = true,
+                                        isAsciiMode = false,
+                                        themeId = themeId,
+                                        schemaName = "26键",
+                                        enterKeyText = "发送",
+                                    ),
+                                    isAsciiMode = false,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            "en26_dark", "en26_light_caps" -> KeyboardLayout(
+                                onKeyPress = {},
+                                viewModel = vm,
+                                callbacks = KeyboardCallbacks(onKeyPress = { _, _ -> }, onCandidateSelect = {}),
+                                uiState = KeyboardUiState(
+                                    currentSchemaId = "rime_ice",
+                                    isDarkTheme = isDark,
+                                    isAsciiMode = true,
+                                    themeId = themeId,
+                                    schemaName = "英文",
+                                    enterKeyText = "发送",
+                                ),
+                                isAsciiMode = true,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                            "en26_cand_dark" -> Column(Modifier.fillMaxSize()) {
+                                Box(Modifier.fillMaxWidth().height(barH.dp).background(palette.background), contentAlignment = Alignment.Center) {
+                                    Text("s  |  so  |  she  |  still  |  see  |  some", color = palette.candidateText)
+                                }
+                                KeyboardLayout(
+                                    onKeyPress = {},
+                                    viewModel = vm,
+                                    callbacks = KeyboardCallbacks(onKeyPress = { _, _ -> }, onCandidateSelect = {}),
+                                    uiState = KeyboardUiState(
+                                        currentSchemaId = "rime_ice",
+                                        isDarkTheme = true,
+                                        isAsciiMode = true,
+                                        themeId = themeId,
+                                        schemaName = "英文",
+                                        enterKeyText = "发送",
+                                    ),
+                                    isAsciiMode = true,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            "num_dark" -> Column(Modifier.fillMaxSize()) {
+                                Box(Modifier.fillMaxWidth().height(barH.dp).background(palette.background), contentAlignment = Alignment.Center) {
+                                    Text("工具栏（1/5 等高）", color = palette.candidateText)
+                                }
+                                NumberKeyboardLayout(
+                                    onKeyPress = {},
+                                    keyBackgroundColor = palette.key,
+                                    keyTextColor = palette.text,
+                                    specialKeyBackgroundColor = palette.function,
+                                    specialKeyTextColor = palette.functionText,
+                                    bubbleBackgroundColor = palette.function,
+                                    keyboardBackgroundColor = palette.background,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            "edit_dark" -> Column(Modifier.fillMaxSize()) {
+                                Box(Modifier.fillMaxWidth().height(barH.dp).background(palette.background), contentAlignment = Alignment.Center) {
+                                    Text("工具栏（1/5 等高）", color = palette.candidateText)
+                                }
+                                EditKeyboardLayout(
+                                    onAction = {},
+                                    onBack = {},
+                                    backgroundColor = palette.background,
+                                    textColor = palette.text,
+                                    accentColor = palette.accent,
+                                    keyBgColor = palette.key,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        val outDir = System.getenv("CYIME_V025_DIR")?.takeIf { it.isNotBlank() }?.let { java.io.File(it).apply { mkdirs() } }
+        fun shot(name: String) {
+            outDir?.let { captureNode("v025-root", java.io.File(it, "$name.png").absolutePath) }
+        }
+
+        // Measure & capture T9 Dark
+        KeysConfigHelper.setActiveKeyboardSchema("t9_pinyin")
+        modeState.value = "t9_dark"
+        rule.waitForIdle()
+        val t9Lang = rule.onNodeWithTag("t9-bottom-language").getUnclippedBoundsInRoot()
+        val t9Space = rule.onNodeWithTag("t9-bottom-space").getUnclippedBoundsInRoot()
+        val t9Period = rule.onNodeWithTag("t9-bottom-period").getUnclippedBoundsInRoot()
+        shot("dark_t9")
+
+        // Measure & capture 14-key Dark
+        KeysConfigHelper.setActiveKeyboardSchema("pinyin_14jian")
+        modeState.value = "k14_dark"
+        rule.waitForIdle()
+        val k14Lang = rule.onNodeWithTag("qwerty-bottom-language").getUnclippedBoundsInRoot()
+        val k14Space = rule.onNodeWithTag("qwerty-bottom-space").getUnclippedBoundsInRoot()
+        val k14Period = rule.onNodeWithTag("qwerty-bottom-period").getUnclippedBoundsInRoot()
+        shot("dark_k14")
+
+        // Measure & capture Chinese 26-key Dark + verify Chinese 26-key swipe-down is DISABLED!
+        KeysConfigHelper.setActiveKeyboardSchema("rime_ice")
+        modeState.value = "zh26_dark"
+        rule.waitForIdle()
+        val zh26Lang = rule.onNodeWithTag("qwerty-bottom-language").getUnclippedBoundsInRoot()
+        val zh26Space = rule.onNodeWithTag("qwerty-bottom-space").getUnclippedBoundsInRoot()
+        val zh26Period = rule.onNodeWithTag("qwerty-bottom-period").getUnclippedBoundsInRoot()
+        rule.onNodeWithTag("qwerty-key:q").performTouchInput {
+            swipeDown(startY = centerY, endY = centerY + 180f, durationMillis = 120L)
+        }
+        rule.onNodeWithTag("qwerty-key:a").performTouchInput {
+            swipeDown(startY = centerY, endY = centerY + 180f, durationMillis = 120L)
+        }
+        rule.waitForIdle()
+        assertTrue("Chinese 26-key swipe-down must be disabled, got=$zhCommits", zhCommits.isEmpty())
+        shot("dark_zh26")
+
+        // Measure & capture English 26-key (1-0 row) Dark
+        modeState.value = "en26_dark"
+        rule.waitForIdle()
+        val en26Lang = rule.onNodeWithTag("qwerty-bottom-language").getUnclippedBoundsInRoot()
+        val en26Space = rule.onNodeWithTag("qwerty-bottom-space").getUnclippedBoundsInRoot()
+        val en26Period = rule.onNodeWithTag("qwerty-bottom-period").getUnclippedBoundsInRoot()
+        shot("dark_en26")
+
+        // Measure & capture English 26-key (candidates bar) Dark
+        modeState.value = "en26_cand_dark"
+        rule.waitForIdle()
+        val enCandSpace = rule.onNodeWithTag("qwerty-bottom-space").getUnclippedBoundsInRoot()
+        shot("dark_en26_cand")
+
+        // Capture Number Dark & Edit Dark
+        modeState.value = "num_dark"
+        rule.waitForIdle()
+        shot("dark_num")
+        modeState.value = "edit_dark"
+        rule.waitForIdle()
+        shot("dark_edit")
+
+        // Capture Light English 26-key in CAPS mode (verify top-left dot renders!)
+        vm.singleTapShift()
+        vm.singleTapShift()
+        assertEquals(ShiftMode.CAPS, vm.shiftMode.value)
+        modeState.value = "en26_light_caps"
+        rule.waitForIdle()
+        rule.onNodeWithTag("shift-caps-dot").assertExists()
+        shot("light_en26_caps")
+
+        // Verify 复古撞色 (tp_versa) contrast in Light & Dark Settings theme
+        modeState.value = "versa_light"
+        rule.waitForIdle()
+        assertTrue("tp_versa light onBackground contrast >= 4.5",
+            ColorUtils.calculateContrast(versaLightOnBg.toArgb(), versaLightBg.toArgb()) >= 4.5)
+        assertTrue("tp_versa light onSurface on card contrast >= 4.5",
+            ColorUtils.calculateContrast(versaLightOnSurf.toArgb(), versaLightCard.toArgb()) >= 4.5)
+        modeState.value = "versa_dark"
+        rule.waitForIdle()
+        assertTrue("tp_versa dark onBackground contrast >= 4.5",
+            ColorUtils.calculateContrast(versaDarkOnBg.toArgb(), versaDarkBg.toArgb()) >= 4.5)
+        assertTrue("tp_versa dark onSurface on card contrast >= 4.5",
+            ColorUtils.calculateContrast(versaDarkOnSurf.toArgb(), versaDarkCard.toArgb()) >= 4.5)
+
+        // HARD PIXEL ALIGNMENT ASSERTIONS across T9, 14-key, zh-26, en-26 (idle & candidates)!
+        assertEquals("T9 vs zh26 bottom language left", zh26Lang.left.value, t9Lang.left.value, 1.0f)
+        assertEquals("T9 vs zh26 bottom language right", zh26Lang.right.value, t9Lang.right.value, 1.0f)
+        assertEquals("T9 vs zh26 bottom space left", zh26Space.left.value, t9Space.left.value, 1.0f)
+        assertEquals("T9 vs zh26 bottom space right", zh26Space.right.value, t9Space.right.value, 1.0f)
+        assertEquals("T9 vs zh26 bottom period left", zh26Period.left.value, t9Period.left.value, 1.0f)
+        assertEquals("T9 vs zh26 bottom period right", zh26Period.right.value, t9Period.right.value, 1.0f)
+        assertEquals("14-key vs zh26 bottom space left", zh26Space.left.value, k14Space.left.value, 1.0f)
+        assertEquals("14-key vs zh26 bottom space right", zh26Space.right.value, k14Space.right.value, 1.0f)
+        assertEquals("14-key vs zh26 bottom lang left", zh26Lang.left.value, k14Lang.left.value, 1.0f)
+        assertEquals("14-key vs zh26 bottom period right", zh26Period.right.value, k14Period.right.value, 1.0f)
+        assertEquals("en26 vs zh26 bottom space top", zh26Space.top.value, en26Space.top.value, 1.0f)
+        assertEquals("en26 vs zh26 bottom space bottom", zh26Space.bottom.value, en26Space.bottom.value, 1.0f)
+        assertEquals("en26 vs zh26 bottom lang left", zh26Lang.left.value, en26Lang.left.value, 1.0f)
+        assertEquals("en26 vs zh26 bottom period right", zh26Period.right.value, en26Period.right.value, 1.0f)
+        assertEquals("en26 candidates vs en26 idle bottom space top", en26Space.top.value, enCandSpace.top.value, 1.0f)
+        assertEquals("en26 candidates vs en26 idle bottom space bottom", en26Space.bottom.value, enCandSpace.bottom.value, 1.0f)
     }
 }

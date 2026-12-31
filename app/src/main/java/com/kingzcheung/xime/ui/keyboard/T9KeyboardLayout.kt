@@ -134,7 +134,8 @@ fun T9KeyboardLayout(
 ) {
     KeyboardKeySpacingScope(modifier, columns = 5f * 3f / NineGridFrame.MAIN,
         policy = KeyVisualPolicy.T9, allowShrink = isFloatingMode, applyGutter = true,
-        growthSpacing = keySpacingX?.value to keySpacingY?.value) { bodyModifier ->
+        growthSpacing = keySpacingX?.value to keySpacingY?.value,
+        widenKeys = true) { bodyModifier ->
     val controller = t9Controller
     val configuration = LocalConfiguration.current
     val isLandscape = !isFloatingMode && configuration.orientation == Configuration.ORIENTATION_LANDSCAPE

@@ -39,6 +39,21 @@ internal fun candidateBarScalePanelHeightDp(cardHeightDp: Float, bottomPaddingDp
 /** 候选栏实际高度（dp）。 */
 internal fun candidateBarHeightDp(scale: Float): Float = CANDIDATE_BAR_BASE_HEIGHT_DP * scale
 
+/**
+ * 全键盘统一「1 : 4 五等分」顶栏高度（dp）：
+ * 让中文工具栏/候选栏、英文 1–0 数字行、英文连打候选栏严格同高（均等于 (panelHeight - 8dp) / 5），
+ * 切换中英文、9/14/26 键或出英文候选词时，下方 4 排按键高度 0.00dp 跳动。
+ */
+internal fun unifiedCandidateBarHeightDp(panelHeightDp: Float, scale: Float): Float {
+    val base = candidateBarHeightDp(scale)
+    if (!panelHeightDp.isFinite() || panelHeightDp <= 0f) return base
+    val fifth = ((panelHeightDp - 8f) / 5f).coerceIn(CANDIDATE_BAR_BASE_HEIGHT_DP, 72f)
+    return maxOf(base, fifth)
+}
+
+/** 宿主提供的当前目标顶栏高度（真实 dp）；用于 CandidateBar 与 CandidatePage 底栏高度对齐。 */
+internal val LocalTargetCandidateBarHeightDp = staticCompositionLocalOf { CANDIDATE_BAR_BASE_HEIGHT_DP }
+
 /** 当前候选栏放大倍数；候选栏内部按屏宽限宽时要除掉它。 */
 internal val LocalCandidateBarScale = staticCompositionLocalOf { 1f }
 

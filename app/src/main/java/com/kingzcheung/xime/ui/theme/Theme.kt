@@ -174,10 +174,31 @@ fun XimeTheme(
         val container = if (materialDark) scheme.primaryContainerDark else scheme.primaryContainerLight
         val generated = generateColorScheme(seed, container, materialDark)
         if (scheme.useThemeColors) {
-            val foreground = if (darkTheme) scheme.keyTextColorDark else scheme.keyTextColorLight
-            val mutedForeground = if (darkTheme) scheme.candidateTextColorDark else scheme.candidateTextColorLight
-            generated.copy(background = surface, surface = surface,
-                onBackground = foreground, onSurface = foreground, onSurfaceVariant = mutedForeground)
+            // 对反差撞色主题（如「复古撞色」亮黄底+黑键白字 / 墨黑底+白键黑字）做对比度护栏：
+            // 绝不把仅用于键帽的文字色直接贴到低对比度的设置页背景或浅色卡片上。
+            val rawForeground = if (darkTheme) scheme.keyTextColorDark else scheme.keyTextColorLight
+            val candidateFg = if (darkTheme) scheme.candidateTextColorDark else scheme.candidateTextColorLight
+            val cardSurface = generated.surfaceContainerLow
+            fun isReadableOnSettings(fg: Color): Boolean =
+                ColorUtils.calculateContrast(fg.toArgb(), surface.toArgb()) >= 4.5 &&
+                    ColorUtils.calculateContrast(fg.toArgb(), cardSurface.toArgb()) >= 4.5
+            val foreground = when {
+                isReadableOnSettings(rawForeground) -> rawForeground
+                isReadableOnSettings(candidateFg) -> candidateFg
+                else -> generated.onSurface
+            }
+            val mutedForeground = if (ColorUtils.calculateContrast(candidateFg.toArgb(), cardSurface.toArgb()) >= 3.5) {
+                candidateFg
+            } else {
+                generated.onSurfaceVariant
+            }
+            generated.copy(
+                background = surface,
+                surface = surface,
+                onBackground = foreground,
+                onSurface = foreground,
+                onSurfaceVariant = mutedForeground,
+            )
         } else generated
     }
 

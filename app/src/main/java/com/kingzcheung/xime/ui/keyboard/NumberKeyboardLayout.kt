@@ -120,7 +120,8 @@ fun NumberKeyboardLayout(
     }
     KeyboardKeySpacingScope(modifier, columns = 5f * 3f / 3.4f,
         policy = KeyVisualPolicy.T9, allowShrink = isFloatingMode, applyGutter = true,
-        growthSpacing = keySpacingX?.value to keySpacingY?.value) { bodyModifier ->
+        growthSpacing = keySpacingX?.value to keySpacingY?.value,
+        widenKeys = true) { bodyModifier ->
 
     val swipeBubble = rememberSwipeBubbleController()
     var keyboardBounds by remember { mutableStateOf(Rect(0f, 0f, 0f, 0f)) }

@@ -68,13 +68,22 @@ internal class KeyboardShiftState {
             autoCapsSuppressed = true
             return
         }
-        if (_mode.value == ShiftMode.OFF) {
-            autoCapsSuppressed = false
-            _mode.value = ShiftMode.SINGLE
-        } else {
-            _mode.value = ShiftMode.OFF
-            _autoCaps.value = false
-            autoCapsSuppressed = true
+        when (_mode.value) {
+            ShiftMode.OFF -> {
+                autoCapsSuppressed = false
+                _mode.value = ShiftMode.SINGLE
+            }
+            ShiftMode.SINGLE -> {
+                // 不靠 300ms 超时判断：只要当前处于单次大写状态（尚未输入字母），无论隔多久再按第 2 下直接锁定一直大写。
+                autoCapsSuppressed = false
+                _autoCaps.value = false
+                _mode.value = ShiftMode.CAPS
+            }
+            else -> {
+                _mode.value = ShiftMode.OFF
+                _autoCaps.value = false
+                autoCapsSuppressed = true
+            }
         }
     }
 

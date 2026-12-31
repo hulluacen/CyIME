@@ -49,9 +49,9 @@ fun currentPluginPackages(index: String): List<String> =
     }
 tasks.named("preBuild").configure { dependsOn(preparePluginMarket) }
 
-// 关于 › 更新内容：发 Release 用的 docs/<x.y.z>.md 一起打进安装包，看说明不联网。
+// 关于 › 更新内容：仅打包 HuIME 本分支的更新说明（docs/huime-releases/<x.y.z>.md），不混入上游 1.16.x。
 val prepareReleaseNotes by tasks.registering(Sync::class) {
-    from(rootProject.file("docs")) {
+    from(rootProject.file("docs/huime-releases")) {
         include("*.md")
         eachFile { if (!name.matches(Regex("""\d+\.\d+\.\d+\.md"""))) exclude() }
         into("release-notes")
@@ -138,8 +138,8 @@ android {
         // 按发布批次定号：兼容修复升 PATCH，兼容功能升 MINOR 并归零 PATCH。
         // 不兼容变更升 MAJOR；日常编辑不逐次升号。完整规则见 docs/packaging.md。
         // versionCode 是独立递增的交付序号；同批普通版与内置版共用。
-        versionCode = 20261670
-        versionName = "0.2.4"
+        versionCode = 20261671
+        versionName = "0.2.5"
 
 
         // Isolated Compose rendering on a local x86 emulator; ordinary device tests keep the full app.

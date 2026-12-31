@@ -312,7 +312,8 @@ fun KeyboardLayout(
         applyGutter = true,
         growthSpacing = KeysConfigHelper.getKeyboardKeyConfig().spacingFor("qwerty"),
         // 分体两半贴边、中缝按 8dp 外边距算（SplitKeyboardGeometry.gutterDp），加宽按键不改分体。
-        widenKeys = (LocalKeyboardInputPreferences.current.wideKeys || baiduFullWidth26) && !splitKeyboard,
+        // 14 键与 26 键统一启用加宽外边距与横向缝宽，确保 9/14/26 键底行 7 键像素级对齐。
+        widenKeys = (LocalKeyboardInputPreferences.current.wideKeys || baiduFullWidth26 || fourteenKey) && !splitKeyboard,
     ) { bodyModifier ->
     val splitCellDp = LocalKeyboardKeyVisualMetrics.current.cellWidthDp
     val middleRowHasTenUnits = keyRows.getOrNull(1)?.sumOf { it.length } == 10
@@ -862,14 +863,17 @@ fun KeyboardLayout(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .padding(top = honeycombOverhang + if (englishToolbarNumberRow) 4.dp else 0.dp),
+                        .padding(top = honeycombOverhang),
                     verticalArrangement = Arrangement.Top,
                 ) {
                     // 数字行：点按原样上屏，和字母键上角标的数字同一条路；分体时左右各占一半，中缝与字母行对齐。
                     if (numberKeys.isNotEmpty()) {
                         val numberSplitAt = numberRowSplitAt(numberKeys.size, splitKeyboard)
-                        val numberKeyBg = if (englishToolbarNumberRow) specialKeyBackgroundColor else keyBackgroundColor
-                        val numberKeyFg = if (englishToolbarNumberRow) specialKeyTextColor else keyTextColor
+                        // 英文顶部 1–0 行改用字母键与功能键之间的柔和过渡色（30% 混色），在深色/渐变/毛玻璃主题下自然柔和不突兀。
+                        val numberKeyBg = if (englishToolbarNumberRow) {
+                            androidx.compose.ui.graphics.lerp(keyBackgroundColor, specialKeyBackgroundColor, 0.30f)
+                        } else keyBackgroundColor
+                        val numberKeyFg = keyTextColor
                         Box(modifier = Modifier.weight(numberRowWeight)) {
                             if (isVoiceMode && !isVoiceSticky) {
                                 DummyKeyboardRow(
@@ -894,7 +898,7 @@ fun KeyboardLayout(
                                     onKeyPressDown = onKeyPressDown,
                                     onKeyRelease = onKeyRelease,
                                     onSwipeStateChange = { state, bounds -> processSwipeState(state, bounds) },
-                                    allowSwipeDown = !isAsciiMode,
+                                    allowSwipeDown = mergedDownHintsForced,
                                 )
                             }
                         }
@@ -1299,8 +1303,8 @@ fun KeyboardLayout(
                                     val swipeUpKeyLabel =
                                         if (swipeUpDisplay != DisplayMode.BUBBLE && swipeUpHintsEnabled) swipeUpText else ""
                                     val swipeUpCommitValue = KeysConfigHelper.getSwipeUpCommitValue(key, isAsciiMode)
-                                    // 英文 26 键彻底关闭字母键下滑符号功能（仅保留上滑符号与编辑动作），避免打字误触隐藏下角标。
-                                    val swipeDownRaw = if (isAsciiMode) null else
+                                    // 中/英文 26 键彻底关闭字母键下滑符号功能，仅 14 键等合并键保留下滑符号。
+                                    val swipeDownRaw = if (!mergedDownHintsForced) null else
                                         KeysConfigHelper.getKeyGesture(key, isAsciiMode)?.swipeDown
                                     val swipeDownLabel =
                                         swipeDownRaw?.label?.takeIf { it.isNotEmpty() }
@@ -1384,7 +1388,7 @@ fun KeyboardLayout(
                                         symbolInputDownText = symbolInputValue(swipeDownLabel, swipeDownAction),
                                         swipeDownText = swipeDownBubbleText,
                                         swipeUpKeyLabel = swipeUpKeyLabel,
-                                        swipeDownKeyLabel = if (isAsciiMode) null else boundDownLabel?.takeIf { effectiveSwipeDownHintsEnabled }
+                                        swipeDownKeyLabel = if (!mergedDownHintsForced) null else boundDownLabel?.takeIf { effectiveSwipeDownHintsEnabled }
                     ?: if ((swipeDownDisplay == DisplayMode.KEY || swipeDownDisplay == DisplayMode.BOTH) && effectiveSwipeDownHintsEnabled) swipeDownLabel else null,
                                         onSwipe = if (swipeUpCommitValue != null && swipeUpAction != GestureAction.NONE) { {
                     if (swipeUpAction == null || swipeUpAction == GestureAction.COMMIT) {
@@ -2210,8 +2214,9 @@ fun KeyboardRowWithConfig(
             val swipeUpKeyLabel =
                 if (swipeUpDisplay != DisplayMode.BUBBLE && swipeUpHintsEnabled) swipeUpText else ""
             val swipeUpCommitValue = KeysConfigHelper.getSwipeUpCommitValue(key, isAsciiMode)
-            // 英文 26 键彻底关闭字母键下滑符号功能（仅保留上滑符号与编辑动作）。
-            val swipeDownRaw = if (isAsciiMode) null else KeysConfigHelper.getKeyGesture(key, isAsciiMode)?.swipeDown
+            // 中/英文 26 键彻底关闭字母键下滑符号功能，仅 14 键等合并键保留下滑符号。
+            val mergedRowSwipeDownAllowed = !isAsciiMode && (LocalFourteenKeyLayout.current || LocalCustomLayout.current?.mergedGroups?.isNotEmpty() == true)
+            val swipeDownRaw = if (!mergedRowSwipeDownAllowed) null else KeysConfigHelper.getKeyGesture(key, isAsciiMode)?.swipeDown
             val swipeDownLabel = swipeDownRaw?.label?.takeIf { it.isNotEmpty() }
             val swipeDownAction = swipeDownRaw?.action
             val swipeDownValue = swipeDownRaw?.value
@@ -2301,7 +2306,7 @@ fun KeyboardRowWithConfig(
                 symbolInputDownText = symbolInputValue(swipeDownLabel, swipeDownAction),
                 swipeDownText = swipeDownBubbleText,
                 swipeUpKeyLabel = swipeUpKeyLabel,
-                swipeDownKeyLabel = if (isAsciiMode) null else boundDownLabel?.takeIf { swipeDownHintsEnabled }
+                swipeDownKeyLabel = if (!mergedRowSwipeDownAllowed) null else boundDownLabel?.takeIf { swipeDownHintsEnabled }
                     ?: if ((swipeDownDisplay == DisplayMode.KEY || swipeDownDisplay == DisplayMode.BOTH) && swipeDownHintsEnabled) swipeDownLabel else null,
                 onSwipe = if (swipeUpCommitValue != null && swipeUpAction != GestureAction.NONE) { {
                     if (swipeUpAction == null || swipeUpAction == GestureAction.COMMIT) {
@@ -2520,11 +2525,12 @@ internal fun ShiftCapsKeyButton(
                                 currentKey(SYLLABLE_SEPARATOR)
                                 lastTap = Long.MIN_VALUE
                             } else {
-                                val doubleTap = lastTap != Long.MIN_VALUE && down.uptimeMillis - lastTap in 0..viewConfiguration.doubleTapTimeoutMillis
-                                val action = shiftTapAction(currentTapLocks, doubleTap)
+                                // 不靠 300ms 双击超时：普通模式下点按走无超时三态循环（小写 → 单次大写 → 一直大写 → 小写）；
+                                // 若用户开启了「单击 Shift 锁定大写」，仍直接走 shift_caps。
+                                val action = shiftTapAction(currentTapLocks, doubleTap = false)
                                 currentKey(action)
                                 typedAtLastTap = viewModel.typedCharacterCount
-                                lastTap = if (action == "shift_single") upTime else Long.MIN_VALUE
+                                lastTap = Long.MIN_VALUE
                             }
                         } else lastTap = Long.MIN_VALUE
                     }
@@ -2560,12 +2566,26 @@ internal fun ShiftCapsKeyButton(
                 modifier = Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 5.dp).size(12.dp)
             )
         }
-        else Icon(
-            imageVector = ShiftKeyIcons.forMode(shiftMode),
-            contentDescription = ShiftKeyIcons.description(shiftMode),
-            tint = colors.foreground,
-            modifier = Modifier.size(22.dp)
-        )
+        else {
+            Icon(
+                imageVector = ShiftKeyIcons.forMode(shiftMode),
+                contentDescription = ShiftKeyIcons.description(shiftMode),
+                tint = colors.foreground,
+                modifier = Modifier.size(22.dp)
+            )
+            // 锁定全大写（CAPS）时，在键帽左上角显示醒目小圆点指示灯（对齐百度英文键盘），一眼分辨单次大写与锁定全大写。
+            if (shiftMode == com.kingzcheung.xime.viewmodel.ShiftMode.CAPS) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(top = 5.dp, start = 6.dp)
+                        .size(6.dp)
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(colors.foreground)
+                        .testTag("shift-caps-dot")
+                )
+            }
+        }
     }
 }
 
@@ -2647,15 +2667,16 @@ fun CompactKeyboardRowWithConfig(
             val swipeUpKeyLabel =
                 if (swipeUpDisplay != DisplayMode.BUBBLE && swipeUpHintsEnabled) swipeUpText else ""
             val swipeUpCommitValue = KeysConfigHelper.getSwipeUpCommitValue(key, isAsciiMode)
-            // 英文 26 键彻底关闭字母键下滑符号功能（仅保留上滑符号与编辑动作）。
-            val swipeDownRaw = if (isAsciiMode) null else KeysConfigHelper.getKeyGesture(key, isAsciiMode)?.swipeDown
+            // 中/英文 26 键彻底关闭字母键下滑符号功能，仅 14 键等合并键保留下滑符号。
+            val mergedRowSwipeDownAllowed = !isAsciiMode && (LocalFourteenKeyLayout.current || LocalCustomLayout.current?.mergedGroups?.isNotEmpty() == true)
+            val swipeDownRaw = if (!mergedRowSwipeDownAllowed) null else KeysConfigHelper.getKeyGesture(key, isAsciiMode)?.swipeDown
             val swipeDownLabel = swipeDownRaw?.label?.takeIf { it.isNotEmpty() }
             val swipeDownAction = swipeDownRaw?.action
             val swipeDownValue = swipeDownRaw?.value
             val swipeDownDisplay = swipeDownRaw?.display ?: DisplayMode.BOTH
             val swipeDownBubbleText =
                 if (swipeDownDisplay != DisplayMode.KEY && swipeDownHintsEnabled) swipeDownLabel else null
-            val swipeDownKeyLabel = if (isAsciiMode) null else boundDownLabel?.takeIf { swipeDownHintsEnabled }
+            val swipeDownKeyLabel = if (!mergedRowSwipeDownAllowed) null else boundDownLabel?.takeIf { swipeDownHintsEnabled }
                 ?: if ((swipeDownDisplay == DisplayMode.KEY || swipeDownDisplay == DisplayMode.BOTH) && swipeDownHintsEnabled) swipeDownLabel else null
 
             val longPressConfig = KeysConfigHelper.getKeyGesture(key, isAsciiMode)?.longPress
