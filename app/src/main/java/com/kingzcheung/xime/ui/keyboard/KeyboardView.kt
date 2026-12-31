@@ -2598,11 +2598,26 @@ fun KeyboardView(
             }
             }
             }
+            // 英文 26 键空闲/单打时用全高 1–0 数字行原地顶替顶部工具栏（五排等高拉伸）；
+            // 中文 26 键 / 14 键 / 九键等一律保持原顶部工具栏不动。
+            val englishNumberRowReplacesToolbar = rememberEnglishNumberRowReplacesToolbar(
+                page = page,
+                keyboardState = keyboardState,
+                candidatePageExpanded = candidatePageExpanded,
+                handwritingExpanded = state.handwritingExpanded,
+                isVoiceMode = state.isVoiceMode,
+                voiceSticky = state.voiceSticky,
+                arrangePreviewActive = arrangePreview != null,
+                previewLetterLayout = previewLetterLayout,
+                inlineSuggestionsEmpty = inlineSuggestions.isEmpty(),
+                candidateState = candidateState,
+                glideEnglishPreview = glideEnglishPreview,
+            )
             // 量候选栏的顶边：不占地方的标记，位置就是上面各栏加起来的高度。
             Spacer(Modifier.onPlaced { aboveCandidateBarPx.intValue = it.positionInParent().y.roundToInt() })
             // Opening a tool must not insert a row and shrink the underlying handwriting canvas.
             // 「整行」拼音是候选栏上面多出来的一行，只给这条主候选栏（键盘已按 preeditStripDp 加高）。
-            if (!state.handwritingExpanded || candidatePageExpanded) {
+            if ((!state.handwritingExpanded || candidatePageExpanded) && !englishNumberRowReplacesToolbar) {
                 CompositionLocalProvider(LocalPreeditStripRow provides state.preeditStripDp.dp) { renderCandidateBar(page) }
             }
 
@@ -3186,6 +3201,7 @@ fun KeyboardView(
                             LocalKeyboardCoveredBySymbols provides symbolPageShown,
                             LocalKeyboardInk provides keyboardInk,
                             LocalPenWritesOnKeyboard provides (keyboardInk?.pen == true),
+                            LocalEnglishNumberRowInToolbarSlot provides englishNumberRowReplacesToolbar,
                         ) {
                             // 辅助码的笔画 + 声调小键盘盖在键区上（AuxCodeController 开了「辅」且用小键盘时）。
                             val auxPad by remember(candidateState) {

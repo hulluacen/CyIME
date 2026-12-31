@@ -223,12 +223,19 @@ fun KeyboardLayout(
     } else null
     // 注音（大千）：11 列，下面三行 10 键缩进半键，没有 Shift，删除键在第四行末尾。
     val zhuyin = !isAsciiMode && uiState.inputProfile.layout.kind == com.kingzcheung.xime.settings.LayoutKind.ZHUYIN
-    // 数字行（默认关）：字母上方一排，键和顺序在「按键符号 → 数字行」里改；注音不加（见 [numberRowShown]）。
+    // 数字行：
+    // 1) 英文 26 键主界面空闲/单打时（LocalEnglishNumberRowInToolbarSlot=true）由全高 1–0 顶替原顶部工具栏（五排等高拉伸）；
+    // 2) 中文 26 键 / 14 键等其他布局仅在用户手动开启「数字行」设置时才显示（默认不显示，保留完整工具栏 + 标准四排按键）。
     val numberRowPrefs = LocalKeyboardInputPreferences.current
-    val numberKeys = remember(numberRowPrefs.numberRow, zhuyin, numberRowPrefs.sideSymbols) {
-        if (numberRowShown(numberRowPrefs.numberRow, zhuyin)) numberRowPrefs.numberRowKeys() else emptyList()
+    val englishToolbarNumberRow = isAsciiMode && LocalEnglishNumberRowInToolbarSlot.current
+    val numberKeys = remember(numberRowPrefs.numberRow, englishToolbarNumberRow, zhuyin, numberRowPrefs.sideSymbols) {
+        if (englishToolbarNumberRow || numberRowShown(numberRowPrefs.numberRow, zhuyin)) numberRowPrefs.numberRowKeys() else emptyList()
     }
-    val numberRowWeight = if (numberKeys.isEmpty()) 0f else numberRowHeightWeight(numberRowPrefs.numberRowFullHeight)
+    val numberRowWeight = when {
+        numberKeys.isEmpty() -> 0f
+        englishToolbarNumberRow -> 1f
+        else -> numberRowHeightWeight(numberRowPrefs.numberRowFullHeight)
+    }
     val metricContext = LocalContext.current
     val metricDisplay = LocalView.current.display
     val metricConfiguration = LocalConfiguration.current
@@ -850,19 +857,21 @@ fun KeyboardLayout(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .padding(top = honeycombOverhang),
+                        .padding(top = honeycombOverhang + if (englishToolbarNumberRow) 4.dp else 0.dp),
                     verticalArrangement = Arrangement.Top,
                 ) {
                     // 数字行：点按原样上屏，和字母键上角标的数字同一条路；分体时左右各占一半，中缝与字母行对齐。
                     if (numberKeys.isNotEmpty()) {
                         val numberSplitAt = numberRowSplitAt(numberKeys.size, splitKeyboard)
+                        val numberKeyBg = if (englishToolbarNumberRow) specialKeyBackgroundColor else keyBackgroundColor
+                        val numberKeyFg = if (englishToolbarNumberRow) specialKeyTextColor else keyTextColor
                         Box(modifier = Modifier.weight(numberRowWeight)) {
                             if (isVoiceMode && !isVoiceSticky) {
                                 DummyKeyboardRow(
                                     keys = numberKeys,
                                     keySpans = numberRowSpans(numberKeys.size, numberSplitAt),
                                     weightedLetters = false,
-                                    keyBackgroundColor = keyBackgroundColor.copy(alpha = 0.5f),
+                                    keyBackgroundColor = numberKeyBg.copy(alpha = 0.5f),
                                     keyboardBackgroundColor = keyboardBackgroundColor,
                                     splitAt = numberSplitAt, splitGap = splitGapDp, splitRow = NUMBER_ROW_SPLIT_ROW,
                                 )
@@ -871,8 +880,8 @@ fun KeyboardLayout(
                                     keys = numberKeys,
                                     splitAt = numberSplitAt,
                                     splitGap = splitGapDp,
-                                    keyBackgroundColor = keyBackgroundColor,
-                                    keyTextColor = keyTextColor,
+                                    keyBackgroundColor = numberKeyBg,
+                                    keyTextColor = numberKeyFg,
                                     shadowEnabled = shadowEnabled,
                                     shadowElevation = shadowElevation,
                                     shadowShapeRadius = shadowShapeRadius,

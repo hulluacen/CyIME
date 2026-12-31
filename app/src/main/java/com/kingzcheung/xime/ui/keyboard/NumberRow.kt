@@ -3,11 +3,70 @@ package com.kingzcheung.xime.ui.keyboard
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
+import com.kingzcheung.xime.keyboard.KeyboardPage
+import com.kingzcheung.xime.keyboard.MainType
+import com.kingzcheung.xime.service.CandidateState
+
+/**
+ * 英文 26 键主界面空闲/单字母输入时为 true：隐藏顶部工具栏，由全高 `1–0` 数字行原地顶替工具栏空间，
+ * 让五排按键（1–0、q–p、a–l、z–m、底行）等高拉伸；中文 26 键与 14 键始终为 false（保留原顶部工具栏）。
+ */
+internal val LocalEnglishNumberRowInToolbarSlot = staticCompositionLocalOf { false }
+
+/**
+ * 判断当前是否由英文 26 键的顶部 `1–0` 数字行接管工具栏区域：
+ * - 仅在英文 26 键主键盘页生效（中文 26 键、14 键、九键、符号/表情/数字面板绝不隐藏工具栏）；
+ * - 英文连打模式出候选词、或有验证码/剪贴板/语音/滑行预览时自动让位给顶栏，上屏后原地切回 `1–0`。
+ */
+@Composable
+internal fun rememberEnglishNumberRowReplacesToolbar(
+    page: KeyboardPage,
+    keyboardState: KeyboardLayoutState,
+    candidatePageExpanded: Boolean,
+    handwritingExpanded: Boolean,
+    isVoiceMode: Boolean,
+    voiceSticky: Boolean,
+    arrangePreviewActive: Boolean,
+    previewLetterLayout: Boolean,
+    inlineSuggestionsEmpty: Boolean,
+    candidateState: State<CandidateState>,
+    glideEnglishPreview: State<*>,
+): Boolean {
+    val eligible = page == KeyboardPage.Main(MainType.FULL) &&
+        keyboardState is KeyboardLayoutState.English &&
+        !candidatePageExpanded &&
+        !handwritingExpanded &&
+        !isVoiceMode &&
+        !voiceSticky &&
+        !arrangePreviewActive &&
+        !previewLetterLayout &&
+        inlineSuggestionsEmpty
+    if (!eligible) return false
+    val hasActiveBarContent = remember(candidateState, glideEnglishPreview) {
+        derivedStateOf {
+            val cs = candidateState.value
+            val hasEnglishCandidates =
+                (cs.pendingEnglishText.isNotEmpty() && !cs.englishFirstCompletionPending) ||
+                    cs.isComposing ||
+                    cs.candidates.isNotEmpty() ||
+                    cs.associationCandidates.isNotEmpty() ||
+                    cs.isShowingRecentClipboard ||
+                    cs.smsVerificationCode != null ||
+                    cs.clipboardImage != null
+            glideEnglishPreview.value != null || hasEnglishCandidates
+        }
+    }
+    return !hasActiveBarContent.value
+}
 
 /**
  * 「数字行」（设置 → 键盘布局 → 数字键盘，默认关）：26 键、14 键字母上方加一排，键和顺序在「按键符号 → 数字行」里改。

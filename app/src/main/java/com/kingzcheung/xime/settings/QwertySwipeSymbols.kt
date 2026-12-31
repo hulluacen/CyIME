@@ -74,15 +74,21 @@ internal object QwertySwipeSymbols {
     private fun oldNumberRow(direction: String, english: Boolean, key: String, saved: String?): Boolean = saved != null &&
         (if (direction == "up") oldNumberRowUp else if (english) oldNumberRowEnglishDown else oldNumberRowDown).any { it[key] == saved }
 
-    /** 只显示一边时，显示的那一边放的一套（每键一个符号）。 */
+    /** 只显示一边时，显示的那一边放的一套（每键一个符号）。英文始终带顶部数字行，固定采用百度英文符号键位。 */
     private fun single(english: Boolean, numberRow: Boolean) =
-        if (numberRow) (if (english) baiduNumberRowEnglish else baiduNumberRowChinese)
-        else digits + (if (english) singleEnglishLower else singleLower)
-    /** [variant] 这一套的上方预设。开数字行时统一按百度对应符号键位排布。 */
+        when {
+            english -> baiduNumberRowEnglish
+            numberRow -> baiduNumberRowChinese
+            else -> digits + singleLower
+        }
+    /** [variant] 这一套的上方预设。英文始终采用百度英文对应符号与编辑手势；中文仅在开启数字行时切至百度无数字版。 */
     fun up(english: Boolean, variant: CornerVariant): Map<String, String> =
-        if (variant.numberRow) (if (english) baiduNumberRowEnglish else baiduNumberRowChinese)
-        else if (variant.showsUp && !variant.showsDown) single(english, false)
-        else (if (english) englishUp else up)
+        when {
+            english -> baiduNumberRowEnglish
+            variant.numberRow -> baiduNumberRowChinese
+            variant.showsUp && !variant.showsDown -> single(false, false)
+            else -> up
+        }
     /** [variant] 这一套的下方预设；不显示的一边同 [up]。开数字行时第一排下方照旧是 ! @ # …。 */
     fun down(english: Boolean, variant: CornerVariant): Map<String, String> =
         if (variant.showsDown && !variant.showsUp) single(english, variant.numberRow)

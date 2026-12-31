@@ -26,6 +26,9 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.kingzcheung.xime.keyboard.GestureAction
+import com.kingzcheung.xime.keyboard.KeyboardPage
+import com.kingzcheung.xime.keyboard.MainType
+import com.kingzcheung.xime.keyboard.OverlayRoute
 import com.kingzcheung.xime.rime.T9InputController
 import com.kingzcheung.xime.service.CandidateState
 import com.kingzcheung.xime.service.commitEnglishLetter
@@ -40,10 +43,13 @@ import com.kingzcheung.xime.ui.keyboard.EditKeyboardLayout
 import com.kingzcheung.xime.ui.keyboard.KeyboardCallbacks
 import com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences
 import com.kingzcheung.xime.ui.keyboard.KeyboardLayout
+import com.kingzcheung.xime.ui.keyboard.KeyboardLayoutState
+import com.kingzcheung.xime.ui.keyboard.LocalEnglishNumberRowInToolbarSlot
 import com.kingzcheung.xime.ui.keyboard.LocalKeyboardInputPreferences
 import com.kingzcheung.xime.ui.keyboard.NumberKeyboardLayout
 import com.kingzcheung.xime.ui.keyboard.SymbolKeyboardLayout
 import com.kingzcheung.xime.ui.keyboard.T9KeyboardLayout
+import com.kingzcheung.xime.ui.keyboard.rememberEnglishNumberRowReplacesToolbar
 import com.kingzcheung.xime.ui.keyboard.swipeSwitchNineAndFull
 import com.kingzcheung.xime.ui.theme.KeyboardThemes
 import com.kingzcheung.xime.ui.theme.LocalKeyboardPalette
@@ -231,11 +237,12 @@ class T9BaiduLayoutKeysTest {
             CompositionLocalProvider(
                 LocalKeyboardPalette provides palette,
                 LocalKeyboardInputPreferences provides KeyboardInputPreferences(),
+                LocalEnglishNumberRowInToolbarSlot provides true,
             ) {
                 MaterialTheme {
                     Box(
                         Modifier
-                            .requiredSize(392.dp, 240.dp)
+                            .requiredSize(392.dp, 284.dp)
                             .background(palette.background)
                             .testTag("en-root")
                     ) {
@@ -542,5 +549,94 @@ class T9BaiduLayoutKeysTest {
         rule.waitForIdle()
         assertEquals(1, returnClicks)
         assertEquals(1, filterClicks)
+    }
+
+    @Test
+    fun verifyEnglishToolbarReplacedByNumberRowWhileChineseKeepsToolbar() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        KeysConfigHelper.loadConfig(app)
+        KeyboardThemes.initFromConfig(app)
+        AppFonts.initialize(app)
+
+        val candidateState = mutableStateOf(CandidateState())
+        val glideState = mutableStateOf<Any?>(null)
+        val layoutState = mutableStateOf<KeyboardLayoutState>(KeyboardLayoutState.English)
+        val pageState = mutableStateOf<KeyboardPage>(KeyboardPage.Main(MainType.FULL))
+        var replaced = false
+
+        rule.setContent {
+            replaced = rememberEnglishNumberRowReplacesToolbar(
+                page = pageState.value,
+                keyboardState = layoutState.value,
+                candidatePageExpanded = false,
+                handwritingExpanded = false,
+                isVoiceMode = false,
+                voiceSticky = false,
+                arrangePreviewActive = false,
+                previewLetterLayout = false,
+                inlineSuggestionsEmpty = true,
+                candidateState = candidateState,
+                glideEnglishPreview = glideState,
+            )
+            // Also verify Chinese 26-key keeps classic 4 rows (no forced number row under toolbar)
+            val palette = resolveKeyboardPalette("soft_blue", dark = false)
+            CompositionLocalProvider(
+                LocalKeyboardPalette provides palette,
+                LocalKeyboardInputPreferences provides KeyboardInputPreferences(),
+                LocalEnglishNumberRowInToolbarSlot provides false,
+            ) {
+                MaterialTheme {
+                    Box(
+                        Modifier
+                            .requiredSize(392.dp, 240.dp)
+                            .background(palette.background)
+                            .testTag("zh26-root")
+                    ) {
+                        KeyboardLayout(
+                            onKeyPress = {},
+                            viewModel = KeyboardViewModel(app),
+                            callbacks = KeyboardCallbacks(onKeyPress = { _, _ -> }, onCandidateSelect = {}),
+                            uiState = KeyboardUiState(
+                                isDarkTheme = false,
+                                isAsciiMode = false,
+                                themeId = "soft_blue",
+                                schemaName = "拼音",
+                                enterKeyText = "发送",
+                            ),
+                            isAsciiMode = false,
+                        )
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        // 1) English idle/single-letter mode: toolbar hidden and replaced by 1-0 number row
+        assertTrue("English idle should replace toolbar with 1-0 row", replaced)
+        // 2) Chinese 26-key renders WITHOUT extra number row under toolbar by default
+        rule.onNodeWithTag("number-row").assertDoesNotExist()
+        System.getenv("CYIME_ZH26_SHOT")?.takeIf { it.isNotBlank() }?.let { path ->
+            captureNode("zh26-root", path)
+        }
+
+        // 3) English continuous mode typing with pending word: candidate bar takes top slot
+        candidateState.value = CandidateState(pendingEnglishText = "hello", associationCandidates = listOf("hello", "help"))
+        rule.waitForIdle()
+        assertFalse("English typing with candidates should show candidate bar", replaced)
+
+        // 4) Return to English idle -> back to 1-0 row replacing toolbar
+        candidateState.value = CandidateState()
+        rule.waitForIdle()
+        assertTrue("English back to idle should restore 1-0 row", replaced)
+
+        // 5) Chinese 26-key / 14-key -> ALWAYS keeps toolbar
+        layoutState.value = KeyboardLayoutState.Chinese
+        rule.waitForIdle()
+        assertFalse("Chinese 26-key/14-key must keep toolbar", replaced)
+
+        // 6) Overlay page (Symbol/Emoji/etc.) -> ALWAYS keeps toolbar
+        layoutState.value = KeyboardLayoutState.English
+        pageState.value = KeyboardPage.Overlay(OverlayRoute.Symbol, emptyList(), KeyboardPage.Main(MainType.FULL))
+        rule.waitForIdle()
+        assertFalse("Overlay page must keep toolbar", replaced)
     }
 }
