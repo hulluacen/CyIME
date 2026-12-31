@@ -235,14 +235,54 @@ object AssociationService {
         val words = if (imported.isEmpty() || !completeWords) withMemory else
             (withMemory.take(1) + imported + withMemory.drop(1)).distinctBy { it.lowercase() }.take(topK)
         val table = contractions
-        val completed = if (table == null || !completeWords) words else EnglishContractionCompletion.apply(prefix, words, topK) { word ->
+        val completedRaw = if (table == null || !completeWords) words else EnglishContractionCompletion.apply(prefix, words, topK) { word ->
             table.display(word).takeIf { it != word } ?: table.offer(word)
         }
+        // 过滤冷门生僻英文补全词与超长带连字符词条，始终保留精确原词、用户已学词与个人记忆词。
+        val completed = if (!completeWords) completedRaw else filterCommonEnglishCompletions(
+            prefix = prefix,
+            candidates = completedRaw,
+            rankOf = { word -> trieEngine?.rankOf(word)?.second },
+            learnedLower = learnedHere.mapTo(HashSet()) { it.lowercase() },
+            memoryLower = memoryByLower.keys,
+        ).take(topK)
         // 「单独的 i 改成 I」（默认关）：只打了一个小写 i 时 I 排第一，不再另给小写 i。
         return if (capitalI)
             (listOf("I") + completed).distinctBy { it.lowercase() }.take(topK)
         else completed
     }
+
+    /**
+     * 英文连打「仅常用词」过滤（参考 CJIME）：
+     * - 精确匹配已输入词、个人学习词、个人记忆词及常见缩略词一律保留；
+     * - 过滤未输入空格/连字符时冒出的超长复合短语（如 Closed-Circuit Television）；
+     * - 前缀较短（≤ 4 字母）时过滤词表尾部生僻词（rank > 25,000），若全部滤空则回退原列表。
+     */
+    internal fun filterCommonEnglishCompletions(
+        prefix: String,
+        candidates: List<String>,
+        rankOf: (String) -> Int?,
+        learnedLower: Set<String> = emptySet(),
+        memoryLower: Set<String> = emptySet(),
+    ): List<String> {
+        if (candidates.isEmpty()) return candidates
+        val lowerPrefix = prefix.lowercase()
+        val typedHasSeparator = ' ' in prefix || '-' in prefix
+        val filtered = candidates.filter { word ->
+            val lower = word.lowercase()
+            if (lower == lowerPrefix || lower in learnedLower || lower in memoryLower) return@filter true
+            if ('\'' in word) return@filter true
+            if (!typedHasSeparator && (' ' in word || '-' in word) && word.length > 12) return@filter false
+            if (lowerPrefix.length <= 4) {
+                val rank = rankOf(lower)
+                if (rank != null && rank > COMMON_ENGLISH_MAX_RANK) return@filter false
+            }
+            true
+        }
+        return filtered.ifEmpty { candidates }
+    }
+
+    private const val COMMON_ENGLISH_MAX_RANK = 25_000
 
     /**
      * 打了大写的词典词（It、Us）不被只是大写位对得上的记忆（IT、US）换掉：记忆里的那个改成补全排在后面。

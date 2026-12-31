@@ -583,7 +583,27 @@ private fun CandidatePageContent(
     }
 }
 
-/** 百度风格左侧音节/符号列表：每个条目之间用干净横线隔开，铺满候选区左侧全高。 */
+/**
+ * 展开页左栏音节顺序冻结（参考 CJIME）：
+ * 同一音节槽位下点选靠后音节后，引擎重排可能把刚点的音节挪到第 1 位导致列表跳动；
+ * 只要新旧音节列表存在稳定重叠（同槽位切音节），就保持原有行序并把新增项追加在末尾，
+ * 同时通过原始列表映射保持真实的点击索引与选中态。
+ */
+internal fun freezeExpandedRailOrder(
+    previousOrder: List<String>,
+    liveItems: List<String>,
+    isPinyin: Boolean,
+): List<String> {
+    if (!isPinyin || liveItems.isEmpty() || previousOrder.isEmpty()) return liveItems
+    val liveSet = liveItems.toSet()
+    val kept = previousOrder.filter { it in liveSet }
+    val minOverlap = minOf(2, liveItems.size)
+    if (kept.size < minOverlap) return liveItems
+    val keptSet = kept.toSet()
+    return kept + liveItems.filter { it !in keptSet }
+}
+
+/** 百度风格左侧音节/符号列表：每个条目之间用干净横线隔开，铺满候选区左侧全高，切音节时冻结行序不乱跳。 */
 @Composable
 private fun BaiduExpandedLeftRail(
     items: List<String>,
@@ -598,20 +618,27 @@ private fun BaiduExpandedLeftRail(
     modifier: Modifier = Modifier,
 ) {
     val pillColor = if (accentColor == Color.Unspecified) textColor else accentColor
+    val frozenOrderHolder = remember(isPinyin, syllableStart) { arrayOf<List<String>>(emptyList()) }
+    val displayedItems = remember(items, isPinyin, syllableStart) {
+        val next = freezeExpandedRailOrder(frozenOrderHolder[0], items, isPinyin)
+        frozenOrderHolder[0] = next
+        next
+    }
     BoxWithConstraints(modifier.testTag("expanded-pinyin-options")) {
         val railMaxWidth = maxWidth
-        val visibleSlots = items.size.coerceIn(4, 5)
+        val visibleSlots = displayedItems.size.coerceIn(4, 5)
         val slotHeight = maxHeight / visibleSlots
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            state = remember(items, syllableStart) { LazyListState() },
+            state = remember(isPinyin, syllableStart) { LazyListState() },
         ) {
             itemsIndexed(
-                items,
-                key = { index, item -> "$isPinyin:$syllableStart:$index:$item" }
+                displayedItems,
+                key = { index, item -> "$isPinyin:$syllableStart:$item:$index" }
             ) { index, item ->
-                val isSelected = isPinyin && index == selectedIndex
-                val approximate = isPinyin && approximateFlags.getOrNull(index) == true
+                val liveIndex = if (isPinyin) items.indexOf(item).takeIf { it >= 0 } ?: index else index
+                val isSelected = isPinyin && liveIndex == selectedIndex
+                val approximate = isPinyin && approximateFlags.getOrNull(liveIndex) == true
                 val interactionSource = remember { MutableInteractionSource() }
                 val keyDown by interactionSource.collectIsPressedAsState()
                 val isPressed = LocalKeyboardInputPreferences.current.keyHighlightEnabled && keyDown
@@ -623,7 +650,7 @@ private fun BaiduExpandedLeftRail(
                             .then(gamepadTarget(GamepadTargetKind.RAIL))
                             .semantics(mergeDescendants = true) {
                                 role = Role.Button
-                                onClick { onSelect(index, item); true }
+                                onClick { onSelect(liveIndex, item); true }
                             }
                             .background(
                                 when {
@@ -635,7 +662,7 @@ private fun BaiduExpandedLeftRail(
                             .tolerantClick(
                                 showRipple = false,
                                 interactionSource = interactionSource,
-                                onClick = { onSelect(index, item) },
+                                onClick = { onSelect(liveIndex, item) },
                             ),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -647,7 +674,7 @@ private fun BaiduExpandedLeftRail(
                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                                 approximate = approximate,
                                 maxWidth = railMaxWidth - 10.dp,
-                                fitTo = items,
+                                fitTo = displayedItems,
                             )
                         } else {
                             val shown = punctuationKeyLabel(item)

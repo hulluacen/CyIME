@@ -1,11 +1,17 @@
 diff --git a/src/lua_gears.cc b/src/lua_gears.cc
-index b5a6bf5..d80d400 100644
+index b5a6bf5..464f2e2 100644
 --- a/src/lua_gears.cc
 +++ b/src/lua_gears.cc
-@@ -25,12 +25,30 @@ bool LuaTranslation::Next() {
+@@ -25,13 +25,27 @@ bool LuaTranslation::Next() {
  }
  
  LuaTranslation::~LuaTranslation() {
+-  static std::atomic<unsigned int> counter {0};
+-  int c = counter.fetch_add(1, std::memory_order_relaxed);
+-  if (c % 256 == 0) {
+-    lua_->gc();
+-  } else {
+-    lua_->gc_step(32);
 +  // CyIME (2026-11-27): a filter's coroutine kept the translation it filtered until the collector found the
 +  // coroutine, and that translation kept the one before it the same way: a chain of Lua filters came apart one
 +  // collector cycle a link, so the collector was driven hard to hold memory down (32 KB of work after every
@@ -21,21 +27,16 @@ index b5a6bf5..d80d400 100644
 +      lua_pop(L, 1);
 +    });
 +    held_.reset();
-+  }
+   }
 +  if (idle_)
 +    return;
-   static std::atomic<unsigned int> counter {0};
-   int c = counter.fetch_add(1, std::memory_order_relaxed);
--  if (c % 256 == 0) {
-+  if (c % 1024 == 1023) {
-     lua_->gc();
-   } else {
--    lua_->gc_step(32);
-+    lua_->gc_step(8);
-   }
++  // HuIME: avoid stop-the-world full Lua GC pauses during fast long-sentence typing;
++  // rely on steady incremental gc_step to keep heap bounded without frame spikes.
++  lua_->gc_step(8);
  }
  
-@@ -153,9 +171,18 @@ LuaFilter::LuaFilter(const Ticket& ticket, Lua* lua)
+ static std::vector<std::string> split_string(const std::string& str, const std::string& delimiter) {
+@@ -153,9 +167,18 @@ LuaFilter::LuaFilter(const Ticket& ticket, Lua* lua)
  
  an<Translation> LuaFilter::Apply(
    an<Translation> translation, CandidateList* candidates) {
@@ -57,7 +58,7 @@ index b5a6bf5..d80d400 100644
  }
  
  LuaFilter::~LuaFilter() {
-@@ -178,11 +205,14 @@ an<Translation> LuaTranslator::Query(const string& input,
+@@ -178,11 +201,14 @@ an<Translation> LuaTranslator::Query(const string& input,
                                       const Segment& segment) {
    auto f = lua_->newthread<an<LuaObj>, const string &, const Segment &,
                             an<LuaObj>>(func_, input, segment, env_);

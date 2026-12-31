@@ -327,7 +327,7 @@ data class KeyboardInputPreferences(
     val cursorStepHaptic: Boolean = true,
     /** 移动光标时每走一字播放按键音；新加，默认关。 */
     val cursorStepSound: Boolean = false,
-    val fourteenLetterSwipe: Boolean = true,
+    val fourteenLetterSwipe: Boolean = false,
     val fourteenLetterSwipeDp: Float = 24f,
     /** 上下滑输入符号要滑多远（#426，dp）；新加，默认 50 和原来写死的一样。 */
     val symbolSwipeDp: Float = DEFAULT_SYMBOL_SWIPE_DP,
@@ -871,7 +871,7 @@ data class KeyboardInputPreferences(
                 chemicalFormulas = prefs.getBoolean(CHEMICAL_FORMULAS_KEY, false),
                 greekLetters = prefs.getBoolean(GREEK_LETTERS_KEY, true),
                 cylmLongAlternative = prefs.getBoolean(CYLM_LONG_ALTERNATIVE_KEY, false),
-                fourteenLetterSwipe = prefs.getBoolean("fourteen_letter_swipe", true),
+                fourteenLetterSwipe = prefs.getBoolean("fourteen_letter_swipe", false),
                 fourteenLetterSwipeDp = normalizeLetterSwipeDistance(prefs.getFloat("fourteen_letter_swipe_dp", 24f)),
                 symbolSwipeDp = normalizeSymbolSwipeDistance(prefs.getFloat(SYMBOL_SWIPE_DP_KEY, DEFAULT_SYMBOL_SWIPE_DP)),
                 symbolInputMode = SymbolInputMode.entries.firstOrNull {

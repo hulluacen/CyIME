@@ -116,7 +116,6 @@ enum class SlideKeyboard(val title: String, val prefKey: String, val options: Li
      * 或三选一是「长按」）时合并键只留选字母、其余是关。
      */
     fun fallback(cornerOn: Boolean): SlideSet = when {
-        this == MERGED -> if (cornerOn) setOf(KeySlide.CORNER, KeySlide.KEY_LETTERS) else setOf(KeySlide.KEY_LETTERS)
         cornerOn -> setOf(KeySlide.CORNER)
         else -> emptySet()
     }
@@ -208,7 +207,7 @@ fun KeyboardInputPreferences.limitedTo(keyboard: SlideKeyboard, supported: List<
 /** 四类键盘各自开着的那一组。 */
 data class KeySlides(
     val chineseLetters: SlideSet = setOf(KeySlide.CORNER),
-    val merged: SlideSet = setOf(KeySlide.CORNER, KeySlide.KEY_LETTERS),
+    val merged: SlideSet = setOf(KeySlide.CORNER),
     val t9: SlideSet = setOf(KeySlide.CORNER),
     val otherLetters: SlideSet = setOf(KeySlide.CORNER),
 ) {
@@ -270,7 +269,7 @@ data class KeySlides(
          */
         fun single(
             chineseLetters: KeySlide = KeySlide.CORNER,
-            merged: KeySlide = KeySlide.KEY_LETTERS,
+            merged: KeySlide = KeySlide.CORNER,
             t9: KeySlide = KeySlide.CORNER,
             otherLetters: KeySlide = KeySlide.CORNER,
         ): KeySlides = KeySlides(

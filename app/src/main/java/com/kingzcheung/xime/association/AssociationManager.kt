@@ -59,13 +59,39 @@ object AssociationManager {
         try {
             val fusedCandidates = engine.fuseCandidates(contextText, afterWholeWord)
             
-            usableCandidates(fusedCandidates).take(topK)
+            withQuestionMarkSuggestion(contextText, usableCandidates(fusedCandidates), topK)
             
         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled
         } catch (e: Exception) {
             Log.e(TAG, "Prediction failed", e)
             emptyList()
         }
+    }
+
+    /**
+     * 疑问句尾标点联想（参考 CJIME）：
+     * - 打完「吗 / 嗎」上屏后，将问号「？」排在候选联想第 1 位；
+     * - 打完「呢」上屏后，在第 2 位补充问号「？」（列表为空时排第 1 位）。
+     */
+    internal fun withQuestionMarkSuggestion(
+        contextText: String,
+        candidates: List<AssociationCandidate>,
+        topK: Int,
+    ): List<AssociationCandidate> {
+        if (topK <= 0) return emptyList()
+        val trimmed = contextText.trimEnd()
+        val insertAt = when {
+            trimmed.endsWith("吗") || trimmed.endsWith("嗎") -> 0
+            trimmed.endsWith("呢") -> 1
+            else -> return candidates.take(topK)
+        }
+        val cleaned = candidates.filterNot { it.text == "？" || it.text == "?" }
+        val pos = insertAt.coerceAtMost(cleaned.size)
+        val result = ArrayList<AssociationCandidate>(minOf(cleaned.size + 1, topK))
+        result.addAll(cleaned.subList(0, pos))
+        result.add(AssociationCandidate("？", 100f))
+        result.addAll(cleaned.subList(pos, cleaned.size))
+        return result.take(topK)
     }
     
     /**

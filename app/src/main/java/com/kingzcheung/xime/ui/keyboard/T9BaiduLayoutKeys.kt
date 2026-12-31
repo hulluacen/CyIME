@@ -131,11 +131,14 @@ internal object QwertyBaiduBottomWeights {
 }
 
 /**
- * 记住最近使用的九键与 26 键中文方案，便于在键盘中间左右滑快速互切 9 键 ↔ 26 键。
+ * 智能记住最近使用的「精简键盘（9 键或 14 键合并键）」与「26 键全拼」，
+ * 在键盘中间左右滑时自动在「9/14 键 ↔ 26 键」之间互切：
+ * - 平时用 9 键：横滑 = 9 键 ↔ 26 键；
+ * - 切到 14 键后：横滑自动变成 14 键 ↔ 26 键，不再把 14 键滑丢。
  */
 internal object LayoutSwipeSwitchMemory {
     @Volatile
-    var lastT9SchemaId: String = "t9_pinyin"
+    var lastCompactSchemaId: String = "t9_pinyin"
 
     @Volatile
     var lastQwertySchemaId: String = "rime_ice"
@@ -143,8 +146,8 @@ internal object LayoutSwipeSwitchMemory {
     fun observe(uiState: KeyboardUiState) {
         val id = uiState.currentSchemaId
         if (id.isBlank()) return
-        if (isT9Schema(id)) {
-            lastT9SchemaId = id
+        if (isT9Schema(id) || (!uiState.isAsciiMode && uiState.inputProfile.layout.kind == LayoutKind.MERGED)) {
+            lastCompactSchemaId = id
         } else if (!uiState.isAsciiMode &&
             uiState.inputProfile.layout.kind == LayoutKind.ALPHABETIC &&
             id != InputModes.ENGLISH &&
@@ -157,12 +160,14 @@ internal object LayoutSwipeSwitchMemory {
     fun targetSchemaForSwipe(
         keyboardState: KeyboardLayoutState,
         availableSchemaIds: List<String>,
+        uiState: KeyboardUiState? = null,
     ): String {
-        val wantT9 = keyboardState !is KeyboardLayoutState.T9Pinyin
-        return if (wantT9) {
-            availableSchemaIds.firstOrNull { it == lastT9SchemaId }
+        val isCompactNow = keyboardState is KeyboardLayoutState.T9Pinyin ||
+            (uiState != null && !uiState.isAsciiMode && uiState.inputProfile.layout.kind == LayoutKind.MERGED)
+        return if (!isCompactNow) {
+            availableSchemaIds.firstOrNull { it == lastCompactSchemaId }
                 ?: availableSchemaIds.firstOrNull { isT9Schema(it) }
-                ?: lastT9SchemaId
+                ?: lastCompactSchemaId
         } else {
             availableSchemaIds.firstOrNull { it == lastQwertySchemaId }
                 ?: availableSchemaIds.firstOrNull {
@@ -170,7 +175,8 @@ internal object LayoutSwipeSwitchMemory {
                         !isStrokeSchema(it) &&
                         !isHandwritingSchema(it) &&
                         it != InputModes.ENGLISH &&
-                        it != InputModes.ENGLISH_WORDS
+                        it != InputModes.ENGLISH_WORDS &&
+                        it != lastCompactSchemaId
                 }
                 ?: lastQwertySchemaId
         }

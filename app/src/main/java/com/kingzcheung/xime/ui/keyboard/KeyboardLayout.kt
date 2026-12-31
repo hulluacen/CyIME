@@ -495,6 +495,11 @@ fun KeyboardLayout(
             )
         )
     }
+    // 14 键等合并键布局默认显示下方符号角标（与 26 键清爽单角标解耦），让下滑符号清晰可见。
+    val mergedDownHintsForced = !isAsciiMode && (fourteenKey ||
+        uiState.inputProfile.layout.kind == com.kingzcheung.xime.settings.LayoutKind.MERGED ||
+        letterLayout?.mergedGroups?.isNotEmpty() == true)
+    val effectiveSwipeDownHintsEnabled = mergedDownHintsForced || swipeDownHintsEnabled
 
     // 监听设置变化
     DisposableEffect(context) {
@@ -936,7 +941,7 @@ fun KeyboardLayout(
                             swapModeKeys = numberRowPrefs.swapModeKeys,
                             symbolLongPressMs = LocalKeyboardInputPreferences.current.symbolLongPressMs,
                             configVersion = cfgVer,
-                            swipeDownHintsEnabled = swipeDownHintsEnabled,
+                            swipeDownHintsEnabled = effectiveSwipeDownHintsEnabled,
                             swipeUpHintsEnabled = swipeUpHintsEnabled,
                             keyBackgroundColor = keyBackgroundColor,
                             keyTextColor = keyTextColor,
@@ -1091,7 +1096,7 @@ fun KeyboardLayout(
                                 },
                                 onKeyPressDown = onKeyPressDown,
                                 onKeyRelease = onKeyRelease,
-                                swipeDownHintsEnabled = swipeDownHintsEnabled,
+                                swipeDownHintsEnabled = effectiveSwipeDownHintsEnabled,
                                 swipeUpHintsEnabled = swipeUpHintsEnabled,
                                 onCommitText = onCommitText,
                                 onGestureAction = onGestureAction,
@@ -1155,7 +1160,7 @@ fun KeyboardLayout(
                                 },
                                 onKeyPressDown = onKeyPressDown,
                                 onKeyRelease = onKeyRelease,
-                                swipeDownHintsEnabled = swipeDownHintsEnabled,
+                                swipeDownHintsEnabled = effectiveSwipeDownHintsEnabled,
                                 swipeUpHintsEnabled = swipeUpHintsEnabled,
                                 onCommitText = onCommitText,
                                 onGestureAction = onGestureAction,
@@ -1208,7 +1213,7 @@ fun KeyboardLayout(
                                 onSwipeStateChange = { state, bounds -> processSwipeState(state, bounds) },
                                 onKeyPressDown = onKeyPressDown,
                                 onKeyRelease = onKeyRelease,
-                                swipeDownHintsEnabled = swipeDownHintsEnabled,
+                                swipeDownHintsEnabled = effectiveSwipeDownHintsEnabled,
                                 swipeUpHintsEnabled = swipeUpHintsEnabled,
                                 onCommitText = onCommitText,
                                 onGestureAction = onGestureAction,
@@ -1300,7 +1305,7 @@ fun KeyboardLayout(
                                     val swipeDownAction = swipeDownRaw?.action
                                     val swipeDownValue = swipeDownRaw?.value
                                     val swipeDownDisplay = swipeDownRaw?.display ?: DisplayMode.BOTH
-                                    val swipeDownBubbleText = if (swipeDownDisplay != DisplayMode.KEY && swipeDownHintsEnabled) swipeDownLabel else null
+                                    val swipeDownBubbleText = if (swipeDownDisplay != DisplayMode.KEY && effectiveSwipeDownHintsEnabled) swipeDownLabel else null
                                     val longPressConfig =
                                         KeysConfigHelper.getKeyGesture(key, isAsciiMode)?.longPress
                                     val longPressDisplay = (longPressConfig?.display ?: "key").takeIf {
@@ -1377,8 +1382,8 @@ fun KeyboardLayout(
                                         symbolInputDownText = symbolInputValue(swipeDownLabel, swipeDownAction),
                                         swipeDownText = swipeDownBubbleText,
                                         swipeUpKeyLabel = swipeUpKeyLabel,
-                                        swipeDownKeyLabel = boundDownLabel?.takeIf { swipeDownHintsEnabled }
-                    ?: if ((swipeDownDisplay == DisplayMode.KEY || swipeDownDisplay == DisplayMode.BOTH) && swipeDownHintsEnabled) swipeDownLabel else null,
+                                        swipeDownKeyLabel = boundDownLabel?.takeIf { effectiveSwipeDownHintsEnabled }
+                    ?: if ((swipeDownDisplay == DisplayMode.KEY || swipeDownDisplay == DisplayMode.BOTH) && effectiveSwipeDownHintsEnabled) swipeDownLabel else null,
                                         onSwipe = if (swipeUpCommitValue != null && swipeUpAction != GestureAction.NONE) { {
                     if (swipeUpAction == null || swipeUpAction == GestureAction.COMMIT) {
                         commitCornerText(swipeUpCommitValue)
@@ -1437,7 +1442,7 @@ fun KeyboardLayout(
                                 onSwipeStateChange = { state, bounds -> processSwipeState(state, bounds) },
                                 onKeyPressDown = onKeyPressDown,
                                 onKeyRelease = onKeyRelease,
-                                swipeDownHintsEnabled = swipeDownHintsEnabled,
+                                swipeDownHintsEnabled = effectiveSwipeDownHintsEnabled,
                                 swipeUpHintsEnabled = swipeUpHintsEnabled,
                                 onCommitText = onCommitText,
                                 onGestureAction = onGestureAction,
@@ -1797,7 +1802,7 @@ fun KeyboardLayout(
                                     onSwipeStateChange = { state, bounds -> processSwipeState(state, bounds) },
                                     onKeyPressDown = onKeyPressDown,
                                     onKeyRelease = onKeyRelease,
-                                    swipeDownHintsEnabled = swipeDownHintsEnabled,
+                                    swipeDownHintsEnabled = effectiveSwipeDownHintsEnabled,
                                     swipeUpHintsEnabled = swipeUpHintsEnabled,
                                     onCommitText = onCommitText,
                                     onGestureAction = onGestureAction,
@@ -2822,8 +2827,9 @@ internal fun letterMenuCenterItems(key: String, labels: List<String>?, isShifted
  * 打开“长按弹出字母气泡”才恢复；非字母键（标点、地球键等）的长按不受影响。
  */
 internal fun letterLongPressMenuAllowed(key: String, enabled: Boolean): Boolean =
-    // 字母键是 1～2 个字母（26 键 q、14 键 qw）；earth 之类的功能键名不算。
-    enabled || key.length !in 1..2 || !key.all { it in 'a'..'z' || it in 'A'..'Z' }
+    // 14 键等双字母合并键（key.length == 2）默认放行长按选字母气泡（如 qw → q/w/Q/W），与九键交互统一；
+    // 单字母 26 键仍严格遵循用户的「长按弹出字母气泡」开关。
+    enabled || key.length != 1 || !key[0].let { it in 'a'..'z' || it in 'A'..'Z' }
 
 /** 注音第四行末尾删除键的宽度（按一个注音键算）。 */
 internal const val ZHUYIN_DELETE_KEY_WEIGHT = 1.5f

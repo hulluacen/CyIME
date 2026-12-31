@@ -675,6 +675,12 @@ private fun T9KeyboardContent(
                 val metrics = t9CandidateMetrics(maxWidth.value, maxHeight.value,
                     LocalDensity.current.fontScale, rememberCandidateTextSize().toFloat(),
                     keyContentScale(maxWidth.value, maxHeight.value / 4f))
+                // 九键左栏恰好 3 个音节时，与右侧三排数字键（123 / 456 / 789）等高居中对齐，同时字号保持 4 槽稳定。
+                val itemRowHeight = if (showCandidates && displayItems.size == 3) {
+                    maxHeight / 3f
+                } else {
+                    metrics.rowHeightDp.dp
+                }
                 val sample = rememberTextMeasurer().measure("shuang",
                     TextStyle(fontSize = metrics.fontSizeSp.sp, fontFamily = AppFonts.candidateFontFamily),
                     maxLines = 1, softWrap = false)
@@ -721,7 +727,7 @@ private fun T9KeyboardContent(
                             fitWidth = option != null,
                             fitTo = if (showCandidates) displayItems else emptyList(),
                             isSymbolRail = !showCandidates,
-                            modifier = Modifier.fillMaxWidth().height(metrics.rowHeightDp.dp)
+                            modifier = Modifier.fillMaxWidth().height(itemRowHeight)
                                 .testTag("t9-pinyin-option:$index")
                                 .semantics { if (option != null) selected = isSelected }
                         )

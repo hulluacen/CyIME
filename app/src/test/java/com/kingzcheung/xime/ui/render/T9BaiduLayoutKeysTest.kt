@@ -25,6 +25,9 @@ import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.kingzcheung.xime.association.AssociationCandidate
+import com.kingzcheung.xime.association.AssociationManager
+import com.kingzcheung.xime.association.AssociationService
 import com.kingzcheung.xime.keyboard.GestureAction
 import com.kingzcheung.xime.keyboard.KeyboardPage
 import com.kingzcheung.xime.keyboard.MainType
@@ -44,11 +47,14 @@ import com.kingzcheung.xime.ui.keyboard.KeyboardCallbacks
 import com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences
 import com.kingzcheung.xime.ui.keyboard.KeyboardLayout
 import com.kingzcheung.xime.ui.keyboard.KeyboardLayoutState
+import com.kingzcheung.xime.ui.keyboard.LayoutSwipeSwitchMemory
 import com.kingzcheung.xime.ui.keyboard.LocalEnglishNumberRowInToolbarSlot
 import com.kingzcheung.xime.ui.keyboard.LocalKeyboardInputPreferences
 import com.kingzcheung.xime.ui.keyboard.NumberKeyboardLayout
 import com.kingzcheung.xime.ui.keyboard.SymbolKeyboardLayout
 import com.kingzcheung.xime.ui.keyboard.T9KeyboardLayout
+import com.kingzcheung.xime.ui.keyboard.freezeExpandedRailOrder
+import com.kingzcheung.xime.ui.keyboard.letterLongPressMenuAllowed
 import com.kingzcheung.xime.ui.keyboard.rememberEnglishNumberRowReplacesToolbar
 import com.kingzcheung.xime.ui.keyboard.swipeSwitchNineAndFull
 import com.kingzcheung.xime.ui.theme.KeyboardThemes
@@ -562,6 +568,7 @@ class T9BaiduLayoutKeysTest {
         val glideState = mutableStateOf<Any?>(null)
         val layoutState = mutableStateOf<KeyboardLayoutState>(KeyboardLayoutState.English)
         val pageState = mutableStateOf<KeyboardPage>(KeyboardPage.Main(MainType.FULL))
+        val vm = KeyboardViewModel(app)
         var replaced = false
 
         rule.setContent {
@@ -594,7 +601,7 @@ class T9BaiduLayoutKeysTest {
                     ) {
                         KeyboardLayout(
                             onKeyPress = {},
-                            viewModel = KeyboardViewModel(app),
+                            viewModel = vm,
                             callbacks = KeyboardCallbacks(onKeyPress = { _, _ -> }, onCandidateSelect = {}),
                             uiState = KeyboardUiState(
                                 isDarkTheme = false,
@@ -638,5 +645,110 @@ class T9BaiduLayoutKeysTest {
         pageState.value = KeyboardPage.Overlay(OverlayRoute.Symbol, emptyList(), KeyboardPage.Main(MainType.FULL))
         rule.waitForIdle()
         assertFalse("Overlay page must keep toolbar", replaced)
+    }
+
+    @Test
+    fun verifyFourteenKeyAndCjimeInspiredImprovementsV023() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        KeysConfigHelper.loadConfig(app)
+        KeyboardThemes.initFromConfig(app)
+        AppFonts.initialize(app)
+
+        // Item 2 & 4: 14-key paired keys allow long-press bubble by default, 26-key single letters stay off,
+        // and 14-key horizontal letter swipe defaults to off so swipe switches layout cleanly.
+        assertTrue(letterLongPressMenuAllowed("qw", enabled = false))
+        assertFalse(letterLongPressMenuAllowed("q", enabled = false))
+        assertTrue(letterLongPressMenuAllowed("q", enabled = true))
+        assertFalse(KeyboardInputPreferences().fourteenLetterSwipe)
+
+        // Item 3: LayoutSwipeSwitchMemory smartly switches 9/14 <-> 26
+        val schemas = listOf("t9_pinyin", "pinyin_14jian", "rime_ice")
+        val ui14 = KeyboardUiState(currentSchemaId = "pinyin_14jian", isAsciiMode = false)
+        val ui26 = KeyboardUiState(currentSchemaId = "rime_ice", isAsciiMode = false)
+        val ui9 = KeyboardUiState(currentSchemaId = "t9_pinyin", isAsciiMode = false)
+        LayoutSwipeSwitchMemory.observe(ui26)
+        LayoutSwipeSwitchMemory.observe(ui14)
+        assertEquals("rime_ice", LayoutSwipeSwitchMemory.targetSchemaForSwipe(KeyboardLayoutState.Chinese, schemas, ui14))
+        assertEquals("pinyin_14jian", LayoutSwipeSwitchMemory.targetSchemaForSwipe(KeyboardLayoutState.Chinese, schemas, ui26))
+        LayoutSwipeSwitchMemory.observe(ui9)
+        assertEquals("rime_ice", LayoutSwipeSwitchMemory.targetSchemaForSwipe(KeyboardLayoutState.T9Pinyin, schemas, ui9))
+        assertEquals("t9_pinyin", LayoutSwipeSwitchMemory.targetSchemaForSwipe(KeyboardLayoutState.Chinese, schemas, ui26))
+
+        // Item 5: Question mark suggestion after 吗 / 呢
+        val baseAssoc = listOf(AssociationCandidate("不", 10f), AssociationCandidate("好", 9f))
+        val afterMa = AssociationManager.withQuestionMarkSuggestion("你吃了吗", baseAssoc, 5)
+        assertEquals("？", afterMa[0].text)
+        val afterNe = AssociationManager.withQuestionMarkSuggestion("你在干嘛呢", baseAssoc, 5)
+        assertEquals("不", afterNe[0].text)
+        assertEquals("？", afterNe[1].text)
+        val afterNormal = AssociationManager.withQuestionMarkSuggestion("你好", baseAssoc, 5)
+        assertFalse(afterNormal.any { it.text == "？" })
+
+        // Item 6: Expanded left rail freezes syllable order on re-ranking within same slot
+        val frozen = freezeExpandedRailOrder(
+            previousOrder = listOf("ji", "li", "j", "k"),
+            liveItems = listOf("li", "ji", "j", "k"),
+            isPinyin = true,
+        )
+        assertEquals(listOf("ji", "li", "j", "k"), frozen)
+        val nextSlot = freezeExpandedRailOrder(
+            previousOrder = listOf("ji", "li", "j", "k"),
+            liveItems = listOf("wo", "w", "o"),
+            isPinyin = true,
+        )
+        assertEquals(listOf("wo", "w", "o"), nextSlot)
+
+        // Item 8: English common-word completion filter
+        val filtered = AssociationService.filterCommonEnglishCompletions(
+            prefix = "clo",
+            candidates = listOf("clo", "close", "cloud", "Closed-Circuit Television", "cloture", "MyCloCustom"),
+            rankOf = { w ->
+                when (w) {
+                    "close" -> 200
+                    "cloud" -> 1200
+                    "cloture" -> 42000
+                    else -> null
+                }
+            },
+            memoryLower = setOf("myclocustom"),
+        )
+        assertEquals(listOf("clo", "close", "cloud", "MyCloCustom"), filtered)
+
+        // Item 1: Render 14-key preview to verify bottom swipe-down hints are visible while 26-key stays clean
+        val vm = KeyboardViewModel(app)
+        KeysConfigHelper.setActiveKeyboardSchema("pinyin_14jian")
+        try {
+            rule.setContent {
+                val palette = resolveKeyboardPalette("soft_blue", dark = false)
+                CompositionLocalProvider(
+                    LocalKeyboardPalette provides palette,
+                    LocalKeyboardInputPreferences provides KeyboardInputPreferences(),
+                    LocalEnglishNumberRowInToolbarSlot provides false,
+                ) {
+                    MaterialTheme {
+                        Box(
+                            Modifier
+                                .requiredSize(392.dp, 240.dp)
+                                .background(palette.background)
+                                .testTag("k14-root")
+                        ) {
+                            KeyboardLayout(
+                                onKeyPress = {},
+                                viewModel = vm,
+                                callbacks = KeyboardCallbacks(onKeyPress = { _, _ -> }, onCandidateSelect = {}),
+                                uiState = ui14.copy(isDarkTheme = false, themeId = "soft_blue", schemaName = "14键", enterKeyText = "发送"),
+                                isAsciiMode = false,
+                            )
+                        }
+                    }
+                }
+            }
+            rule.waitForIdle()
+            System.getenv("CYIME_K14_SHOT")?.takeIf { it.isNotBlank() }?.let { path ->
+                captureNode("k14-root", path)
+            }
+        } finally {
+            KeysConfigHelper.setActiveKeyboardSchema("rime_ice")
+        }
     }
 }

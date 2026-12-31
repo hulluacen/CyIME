@@ -116,11 +116,12 @@ fun KeyboardLayoutScreen(
         !swipePrefs.chineseGlideTyping &&
         !swipePrefs.t9GlideTyping &&
         !swipePrefs.t9FlickLettersActive &&
+        !(uiState.inputProfile.layout.kind == com.kingzcheung.xime.settings.LayoutKind.MERGED && swipePrefs.fourteenLetterSwipeActive) &&
         !swipePrefs.keyboardHandwriting &&
         swipePrefs.cursorGesture != CursorGestureMode.KEYBOARD
     val toggleNineAndFull: () -> Unit = {
         val availableIds = inputActions.schemas.map { it.schemaId }
-        val targetSchema = LayoutSwipeSwitchMemory.targetSchemaForSwipe(keyboardState, availableIds)
+        val targetSchema = LayoutSwipeSwitchMemory.targetSchemaForSwipe(keyboardState, availableIds, uiState)
         val switcher = callbacks.onSwitchSchemaForLayout ?: callbacks.onSwitchSchema ?: inputActions.onSwitchSchema
         switcher?.invoke(targetSchema)
     }
